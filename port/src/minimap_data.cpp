@@ -2,7 +2,8 @@
 // the gangs' territories and colours, the districts' names, and the waypoint.
 #include "minimap.hpp"
 #include "minimap_internal.hpp"
-#include "gps.hpp"
+#include "gps_flights.hpp"
+#include "retry.hpp"
 #if defined(GTA2_PORT_SDL)
 #include "Cranes.hpp"
 #include "Game.hpp"
@@ -339,8 +340,10 @@ void AddRoads(s32 x, s32 y)
                    ((face.mTop & block_face::wall) ? 4u : 0u) | ((face.mBottom & block_face::wall) ? 8u : 0u);
         };
         // A fence can occupy an otherwise empty tile along a jump.
-        sRoads.SetFaces(x, y, z, wallMask(*pBlock));
-        if (IS_AIR_TYPE(pBlock->mSlopeType) || gGtx_0x106C->IsRemappedWaterTile(pBlock->mLid & block_face::tile_idx_mask))
+        const auto tile = pBlock->mLid & block_face::tile_idx_mask;
+        const bool water = gGtx_0x106C->IsRemappedWaterTile(tile);
+        sRoads.SetFaces(x, y, z, wallMask(*pBlock), water || gGtx_0x106C->IsElectrifiedFloorType(tile));
+        if (IS_AIR_TYPE(pBlock->mSlopeType) || water)
             continue;
         const bool ramp = IS_GRADIENT_SLOPE(pBlock->mSlopeType);
         const unsigned above = z + 1 < pCol->mHeight ? wallMask(pDmap->mBlock[pCol->mBlockd[z + 1 - pCol->mOffset]]) : 0u;
@@ -386,6 +389,7 @@ void BuildMap()
             sWater[y][x] = sHeight[y][x] < 0 || gGtx_0x106C->IsWaterTile(lid & block_face::tile_idx_mask);
         }
     }
+    LoadCityFlights(sRoads, gGameSession.GetScriptName());
     // Blocks with no lid at all (a bonus level's unused part of the grid) show as the level's most common water lid.
     std::vector<s32> waterLids(kStyleTiles, 0);
     u16 sea = 0;
@@ -554,6 +558,18 @@ void AddPin(f32 x, f32 y, Slot slot, f32 apart)
 std::vector<Pin> sScriptPins;
 char sScriptName[sizeof(ScriptManager::mFullScrFileName)];
 
+Slot VehicleSlot(s16 model)
+{
+    switch (model)
+    {
+        case car_model_enum::COPCAR: return kPoliceSlot;
+        case car_model_enum::MEDICAR: return kAmbulanceSlot;
+        case car_model_enum::FIRETRUK: return kFireTruckSlot;
+        case car_model_enum::TANK: return kTankSlot;
+        default: return kNumSlots;
+    }
+}
+
 void ReadScriptPins()
 {
     if (!strcmp(sScriptName, gScriptManager->mFullScrFileName))
@@ -566,6 +582,17 @@ void ReadScriptPins()
     for (u16 i = 0; i < kNumBasePointers; i++)
     {
         const SCR_CMD_HEADER* pCmd = gScriptManager->GetBasePointer(i);
+        // Fixed spawns use the declaration coordinates even after the
+        // vehicle is taken. Ignore temporary cars created by mission logic.
+        if (pCmd && ((pCmd->mType >= SCRCMD_PARKED_CAR_DECSET_2D && pCmd->mType <= SCRCMD_PARKED_CAR_DECSET_3D_STR) ||
+                     (pCmd->mType >= SCRCMD_CAR_DECSET_2D && pCmd->mType <= SCRCMD_CAR_DECSET_3D_STR)))
+        {
+            const auto* car = static_cast<const SCR_CAR_DATA_DEC*>(pCmd);
+            const Slot slot = VehicleSlot(car->mCarId);
+            if (slot != kNumSlots && car->mTrailerId != -2)
+                sScriptPins.push_back(Pin{ToF(car->mPos.x), ToF(car->mPos.y), slot});
+            continue;
+        }
         if (pCmd && pCmd->mType >= SCRCMD_OBJ_DECSET_2D && pCmd->mType <= SCRCMD_OBJ_DECSET_3D_STR)
         {
             const SCR_OBJ_DATA* pObj = reinterpret_cast<const SCR_OBJ_DATA*>(pCmd);
@@ -759,6 +786,10 @@ std::vector<District> sDistricts;
 bool sWaypoint;
 f32 sWaypointX, sWaypointY, sWaypointZ = -1;
 static bool sTrackingTokens;
+static bool sTrackingFrenzies;
+static int sFrenzy = -1;
+static int sLastPassed;
+int sFrenzyNoticeTicks;
 static int sToken = -1;
 static int sLastCollected;
 int sTokenNoticeTicks;
@@ -770,6 +801,31 @@ u32 Rgba(f32 r, f32 g, f32 b, f32 a)
     return byte(r) | (byte(g) << 8) | (byte(b) << 16) | (byte(a) << 24);
 }
 
+// Original 9x9 pictograms on 13x13 badges, like the other service pins.
+// Rows run from the most significant pixel on the left to the right.
+static void VehicleArt(Slot slot, u32 background, u32 ink, const u16 (&rows)[9])
+{
+    for (int scale = 1; scale <= 2; ++scale)
+    {
+        Picture& p = sPictures[slot][scale - 1];
+        p.mWidth = p.mHeight = 13 * scale;
+        p.mPixels.resize(p.mWidth * p.mHeight);
+        for (int y = 0; y < p.mHeight; ++y)
+        for (int x = 0; x < p.mWidth; ++x)
+        {
+            const int i = x / scale, j = y / scale;
+            const int edge = std::min(std::min(i, 12 - i), std::min(j, 12 - j));
+            const bool corner = (i < 2 || i > 10) && (j < 2 || j > 10);
+            u32 colour = background;
+            if (edge == 0 || corner)
+                colour = corner && !edge ? 0 : Rgba(.04f, .04f, .06f, 1);
+            else if (edge >= 2 && (rows[j - 2] & (1u << (10 - i))))
+                colour = ink;
+            p.mPixels[y * p.mWidth + x] = colour;
+        }
+    }
+}
+
 bool Load()
 {
     if (sLoaded)
@@ -778,6 +834,16 @@ bool Load()
     }
     sLoaded = true;
     sLoadedOk = true;
+    const u32 white = Rgba(1, 1, 1, 1);
+    // Police shield, medical cross, flame and tank in side view.
+    VehicleArt(kPoliceSlot, Rgba(.08f, .34f, .92f, 1), white,
+               {0x010, 0x0fe, 0x1ff, 0x1ff, 0x0fe, 0x0fe, 0x07c, 0x038, 0x010});
+    VehicleArt(kAmbulanceSlot, white, Rgba(.88f, .02f, .13f, 1),
+               {0x038, 0x038, 0x038, 0x1ff, 0x1ff, 0x1ff, 0x038, 0x038, 0x038});
+    VehicleArt(kFireTruckSlot, Rgba(.86f, .12f, .02f, 1), Rgba(1, .9f, .26f, 1),
+               {0x020, 0x030, 0x038, 0x0b8, 0x0fe, 0x0ee, 0x0c6, 0x044, 0x038});
+    VehicleArt(kTankSlot, Rgba(.17f, .34f, .08f, 1), Rgba(.91f, 1, .65f, 1),
+               {0x000, 0x070, 0x0ff, 0x0f0, 0x1ff, 0x000, 0x1ff, 0x155, 0x0fe});
     for (const Art& art : kArt)
     {
         for (s32 s = 0; s < 2; s++)
@@ -825,6 +891,7 @@ bool GangColour(s32 arrowColour, f32* pRgb)
 
 void ToggleWaypoint(f32 x, f32 y, f32 radius)
 {
+    sTrackingFrenzies = false;
     sTrackingTokens = false;
     sToken = -1;
     sWaypointZ = -1;
@@ -1004,6 +1071,79 @@ static void UpdateTokens(const Sprite& player)
     }
 }
 
+// The game saves started slots, including failures when respawn was off.
+// Only the separate secrets counter records actual successes.
+static const Fix16_Vec* FrenzySpot(int slot)
+{
+    const u16 id = gScriptManager->mBasicKf[slot];
+    if (!id || (gGameSave.mCarAndScriptData.mStartedBasicKfMask & (1 << slot)))
+        return nullptr;
+    const auto* start = static_cast<const SCR_START_BASIC_KF_TEMPLATE*>(gScriptManager->GetBasePointer(id));
+    if (!start || start->mType != SCRCMD_START_BASIC_KF)
+        return nullptr;
+    const auto* trigger = gScriptManager->GetBasePointer(start->mObjname);
+    if (!trigger)
+        return nullptr;
+    if (trigger->mType == SCRCMD_PARKED_CAR_DECSET_3D)
+        return &static_cast<const SCR_CAR_DATA_DEC*>(trigger)->mPos;
+    if (trigger->mType == SCRCMD_OBJ_DECSET_2D || trigger->mType == SCRCMD_OBJ_DECSET_3D)
+        return &static_cast<const SCR_OBJ_DATA*>(trigger)->mPos;
+    return nullptr;
+}
+
+static void UpdateFrenzies(const Sprite& player)
+{
+    sWaypoint = false;
+    sWaypointZ = -1;
+    const int passed = FrenziesPassed();
+    if (passed > sLastPassed)
+        sFrenzyNoticeTicks = 75;
+    sLastPassed = passed;
+    if (!gScriptManager || gScriptManager->IsOnMission() || gScriptManager->IsKillFrenzyActive())
+    {
+        sFrenzy = -1;
+        return;
+    }
+    if (passed >= FrenzyTotal())
+    {
+        sTrackingFrenzies = false;
+        return;
+    }
+
+    // Keep the selected trigger until an attempt starts. Cars can take a
+    // while to respawn after failure, so prefer other targets meanwhile.
+    int next = -1;
+    f32 best = 0;
+    bool pending = false;
+    for (int i = 0; i < GTA2_COUNTOF(gScriptManager->mBasicKf); ++i)
+    {
+        const auto* pos = FrenzySpot(i);
+        if (!pos)
+            continue;
+        if (PortRetry::FrenzyCarPending(i))
+        {
+            pending = true;
+            continue;
+        }
+        const f32 dx = ToF(pos->x) - ToF(player.mXy.x);
+        const f32 dy = ToF(pos->y) - ToF(player.mXy.y);
+        const f32 dz = ToF(pos->z) - ToF(player.mZpos);
+        const f32 distance = dx * dx + dy * dy + dz * dz;
+        if (i != sFrenzy && next >= 0 && distance >= best)
+            continue;
+        next = i;
+        best = distance;
+        sWaypointX = ToF(pos->x);
+        sWaypointY = ToF(pos->y);
+        sWaypointZ = ToF(pos->z);
+        if (i == sFrenzy)
+            break;
+    }
+    sFrenzy = next;
+    sWaypoint = next >= 0;
+    sTrackingFrenzies = sWaypoint || pending;
+}
+
 void Step()
 {
     const Sprite* pSprite = ReadySprite();
@@ -1019,13 +1159,18 @@ void Step()
     if (collected > sLastCollected)
         sTokenNoticeTicks = 75;
     sLastCollected = collected;
-    if (sTrackingTokens)
+    if (sFrenzyNoticeTicks > 0)
+        --sFrenzyNoticeTicks;
+    if (sTrackingFrenzies)
+        UpdateFrenzies(*pSprite);
+    else if (sTrackingTokens)
         UpdateTokens(*pSprite);
     else if (sWaypoint && fabsf(toWaypointX) < kWaypointReached && fabsf(toWaypointY) < kWaypointReached)
     {
         const bool car = gGame_0x40->mLocalPlayer->mPlayerPed->mCar != nullptr;
         const float z = ToF(pSprite->mZpos);
-        const auto& route = sRoads.Route(ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), z, sWaypointX, sWaypointY, -1, car);
+        const auto& route = sRoads.Route(ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), z, sWaypointX, sWaypointY, -1, car,
+                                          gGame_0x40->mLocalPlayer->mPlayerPed->get_health());
         if (route.empty() || fabsf(sRoads.At(route.back()).height - z) < .75f)
             sWaypoint = false;
     }
@@ -1036,6 +1181,9 @@ void Step()
         if (gScriptManager)
         {
             ReadScriptPins();
+            for (const Pin& pin : sScriptPins)
+                if (VehiclePin(pin.mSlot))
+                    sPins.push_back(pin);
         }
         FindTurfs();
         FindStations();
@@ -1083,8 +1231,65 @@ bool ToggleTokens()
 #if defined(GTA2_PORT_SDL)
     if (!sTrackingTokens && TokensCollected() >= TokenTotal())
         return false;
+    sTrackingFrenzies = false;
     sTrackingTokens = !sTrackingTokens;
     sToken = -1;
+    sWaypoint = false;
+    sWaypointZ = -1;
+    return true;
+#else
+    return false;
+#endif
+}
+
+int FrenzyTotal()
+{
+#if defined(GTA2_PORT_SDL)
+    if (gScriptManager && gScriptManager->mSecretsPassed)
+        return gScriptManager->mTotalSecrets;
+#endif
+    return 0;
+}
+
+int FrenziesPassed()
+{
+#if defined(GTA2_PORT_SDL)
+    if (gScriptManager && gScriptManager->mSecretsPassed)
+        return *gScriptManager->mSecretsPassed;
+#endif
+    return 0;
+}
+
+bool FrenzyAvailable()
+{
+#if defined(GTA2_PORT_SDL)
+    if (FrenziesPassed() < FrenzyTotal())
+        for (int i = 0; i < GTA2_COUNTOF(gScriptManager->mBasicKf); ++i)
+            if (FrenzySpot(i))
+                return true;
+#endif
+    return false;
+}
+
+bool TrackingFrenzies()
+{
+#if defined(GTA2_PORT_SDL)
+    return sTrackingFrenzies;
+#else
+    return false;
+#endif
+}
+
+bool ToggleFrenzies()
+{
+#if defined(GTA2_PORT_SDL)
+    if (!sTrackingFrenzies && !FrenzyAvailable())
+        return false;
+    sTrackingTokens = false;
+    sToken = -1;
+    sTrackingFrenzies = !sTrackingFrenzies;
+    sFrenzy = -1;
+    sLastPassed = FrenziesPassed();
     sWaypoint = false;
     sWaypointZ = -1;
     return true;
@@ -1100,6 +1305,9 @@ void Reset()
     sBuilt = false;
     sLastCollected = gGameSession.get_secret_tokens_collected();
     sTokenNoticeTicks = 0;
+    sFrenzyNoticeTicks = 0;
+    sTrackingFrenzies = false;
+    sFrenzy = -1;
     sTrackingTokens = false;
     sToken = -1;
     sWaypointZ = -1;

@@ -337,7 +337,9 @@ void BuildKey()
     {
         Slot mSlot;
         const wchar_t* mName;
-    } kPins[] = {{kSaveSlot, L"CHURCH - SAVE"}, {kGarageSlot, L"GARAGE"}, {kCraneSlot, L"CRANE"}, {kStationSlot, L"TRAIN STATION"}};
+    } kPins[] = {{kSaveSlot, L"CHURCH - SAVE"}, {kGarageSlot, L"GARAGE"}, {kCraneSlot, L"CRANE"}, {kStationSlot, L"TRAIN STATION"},
+                 {kPoliceSlot, L"POLICE CAR"}, {kAmbulanceSlot, L"AMBULANCE"},
+                 {kFireTruckSlot, L"FIRE TRUCK"}, {kTankSlot, L"TANK"}};
     for (const auto& kind : kPins)
     {
         for (const Pin& pin : sPins)

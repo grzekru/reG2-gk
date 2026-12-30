@@ -1,4 +1,6 @@
 #include "missions.hpp"
+#include "mission_hints.hpp"
+#include "minimap.hpp"
 #include "retry.hpp"
 #include "Draw.hpp"
 #include "Frontend.hpp"
@@ -42,6 +44,7 @@ PortSaves::Checkpoint sEnded;
 s32 sPassedBefore;
 s32 sLastMission;
 bool sLastFrenzy;
+bool sResumeFrenzies;
 s32 sShown;
 bool sRetrying;
 char_type sRetryFile[64];
@@ -296,6 +299,7 @@ bool SpotAway(PortSaves::Spot* pSpot)
 void Start()
 {
     PortMissions::StartLevel();
+    PortMissionHints::Job() = {};
     sRunning = PortSaves::kNoCheckpoint;
     sJobThread = NULL;
     sLastMission = -1;
@@ -303,6 +307,7 @@ void Start()
     sShown = 0;
     sRetrying = false;
     sNumSamples = 0;
+    sResumeFrenzies = sResumeFrenzies && PortSaves::LoadedCheckpoint() == PortSaves::kBeforeFrenzy;
     sRelaunch = PortSaves::LoadedLaunch();
     sSetupIn = kSetupSteps;
     memset(sCarToPark, 0, sizeof(sCarToPark));
@@ -373,6 +378,8 @@ u8 JobFailDepth(const ScriptThread* pThread)
 
 void JobLoaded(const SCR_CMD_HEADER* pCmd, u16 base)
 {
+    PortMissionHints::Job() = {};
+    PortMissionHints::Job().base = base;
     if (!sJobToName)
     {
         return;
@@ -412,6 +419,10 @@ void AfterStep()
         return;
     }
     Player* pPlayer = gGame_0x40->mLocalPlayer;
+    auto& hints = PortMissionHints::Job();
+    if (hints.base && !JobScriptRunning() && !gScriptManager->IsOnMission())
+        hints = {};
+    hints.Tick();
     if (PortMissions::Repeating())
     {
         sShown = 0;
@@ -445,16 +456,23 @@ void AfterStep()
         {
             TakeSample();
         }
-        if (PortSettings::KfRespawn())
-        {
-            ParkFrenzyCars();
-        }
+        // Finish queued respawns even if the player has since stopped the hunt.
+        ParkFrenzyCars();
     }
     PortMissions::AfterStep();
-    if (sSetupIn > 0 && --sSetupIn == 0 && sRelaunch)
+    if (sSetupIn > 0 && --sSetupIn == 0)
     {
-        Relaunch();
+        if (sRelaunch)
+            Relaunch();
+        else if (sResumeFrenzies && !PortMinimap::TrackingFrenzies())
+            PortMinimap::ToggleFrenzies();
+        sResumeFrenzies = false;
     }
+}
+
+bool FrenzyCarPending(int slot)
+{
+    return sCarToPark[slot] != 0;
 }
 
 bool FrenzyFailed(u16 doCmd)
@@ -462,7 +480,7 @@ bool FrenzyFailed(u16 doCmd)
     // The template's START_BASIC_KF and START_BONUS come just before its DO_BASIC_KF in the three cities' scripts.
     const u16 start = doCmd - 2;
     const SCR_START_BASIC_KF_TEMPLATE* pFrenzy = static_cast<const SCR_START_BASIC_KF_TEMPLATE*>(gScriptManager->GetBasePointer(start));
-    if (!PortSettings::KfRespawn() || !InGame() || pFrenzy->mType != SCRCMD_START_BASIC_KF)
+    if ((!PortSettings::KfRespawn() && !PortMinimap::TrackingFrenzies()) || !InGame() || pFrenzy->mType != SCRCMD_START_BASIC_KF)
     {
         return false;
     }
@@ -555,6 +573,7 @@ void Retry(const char_type* pFileName)
     {
         PortSaves::CheckpointName(gGameSession.GetPlySlotIdx(), sRetryFile, sizeof(sRetryFile));
     }
+    sResumeFrenzies = !pFileName && PortMinimap::TrackingFrenzies();
     sRetrying = true;
     gGame_0x40->ExitGameNoBonus(1, GameExitType::PlayerQuit_2);
 }

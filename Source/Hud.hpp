@@ -718,6 +718,9 @@ class Hud_CarName
     EXPORT Hud_CarName();
     EXPORT void DrawCarName();
     char_type mDisplayTime; // 0x0
+#if defined(GTA2_PORT)
+    bool mRadioStation = false; // 0x1, the banner is also used for radio changes
+#endif
     wchar_t mCarName[33]; // 0x2
     s32 mTextWidth; // 0x44
     s32 mYpos; // 0x48
@@ -731,6 +734,13 @@ class Hud
     EXPORT void CalcCarNameTextWidth();
     EXPORT void ShowCarName(const wchar_t* pName);
     EXPORT void UpdateCarName();
+#if defined(GTA2_PORT)
+    void ShowRadioName(const wchar_t* name)
+    {
+        ShowCarName(name);
+        mCarName.mRadioStation = true;
+    }
+#endif
 
     // 9.6f 0x4219F0
     void HideCarName()

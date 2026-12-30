@@ -197,15 +197,21 @@ window; closing it cancels the copy.
 
 The first start shows CHOOSE YOUR STYLE before the start menu. CLASSIC is the game as it was: its
 look, its controls and church saves only. ENHANCED, selected at first, turns on the new lights and
-shadows, the day and night cycle, twin stick controls, AUTOSAVE, RETRY JOBS and FRENZY RESPAWN. Pick one with the
+shadows, the day and night cycle, AUTOSAVE, RETRY JOBS and FRENZY RESPAWN. Both styles use classic controls by default. Select TWIN STICK in CONTROLS to enable mouse aiming. Pick one with the
 keys, the mouse or a pad (Left and Right, or LB and RB, as the hint under it shows); every setting can
 be changed later. `GTA2_WELCOME=1` shows the screen again.
 
 OPTIONS has five pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood and BLOOD EFFECTS, lighting and the
 day and night cycle), GRAPHICS, DISPLAY (full screen, frame rate, zoom, HUD), SOUND and CONTROLS.
-On DISPLAY, GPS DISTANCE (`port_gps_distance`, off by default) shows the remaining route length in the bottom-right corner at 75% of the standard HUD text size. It rounds up to whole map blocks and accounts for turns, jumps and elevation changes. You can enable it independently of the map and street arrows.
+On DISPLAY, MISSION HINTS (`port_mission_hints`, on by default) shows a short English instruction on the right during single-player jobs. When the vehicle model is known, the hint can include its name and a sprite from the current game style. Hints work independently of GPS. If the current objective is unclear, the hint may identify only the marked person or vehicle, or stay hidden.
 
-On DISPLAY, GPS MAP (`port_gps`, on by default) draws the route on both maps. GPS STREET (`port_gps_street`, off by default) independently projects arrows onto the street. Roads are turquoise and walking sections off the road are yellow. A waypoint overrides the first job target. Cars follow marked traffic directions and prefer roads. Pedestrians can walk either way. On foot, double orange arrows mark takeoff points for short jumps between flat surfaces. Walking routes can include diagonal jumps between neighbouring corners and jumps from or onto ramps. The planner checks the heights at the edges, allows up to one level of descent and checks both sides of each corner for obstructions. Only straight jumps can cross a full empty tile. Jump at the leading arrow near the edge. The route ends at the closest reachable block.
+CAR NAMES (`port_car_names`, on by default) controls the top banner when entering a vehicle. Turning it off leaves radio station announcements and vehicle names in mission hints unchanged.
+
+On DISPLAY, LOCATION NAMES (`port_location_names`, on by default) shows street and district names when you enter a new area. Switching it off hides the banner immediately and leaves the city map and other HUD messages unchanged.
+
+On DISPLAY, GPS DISTANCE (`port_gps_distance`, on by default) shows the remaining route length in the bottom-right corner at 75% of the standard HUD text size. It rounds up to whole map blocks and accounts for turns, jumps and elevation changes. You can enable it independently of the map and street arrows.
+
+On DISPLAY, GPS MAP (`port_gps`, on by default) draws the route on both maps. GPS STREET (`port_gps_street`, on by default) independently projects arrows onto the street. Roads are turquoise and walking sections off the road are yellow. A waypoint overrides the first job target. Cars follow marked traffic directions and prefer roads. Pedestrians can walk either way and cross diagonally where all four tiles meet at an open corner. Distance includes the diagonal length. On foot, double orange arrows mark takeoff points for short jumps between flat surfaces. Walking routes can include diagonal jumps between neighbouring corners and jumps from or onto ramps. The planner checks edge heights and both sides of each corner for obstructions. Walking routes minimise distance in three dimensions, including jumps and survivable drops. Cars avoid jumps whenever a continuous route reaches the target. Double red arrows mark a potentially damaging two-level descent to a flat tile. GPS reserves 32 health points per such drop and requires at least one point left after all drops. It rules out higher falls. Only straight jumps can cross a full empty tile. Jump at the leading arrow near the edge. The route ends at the closest reachable block. GPS reports partial routes and refreshes the graph when a gate changes state. The [route audit](../docs/gps-audit.csv) lists destinations, heights and jumps for the stock districts.
 For an unchanged destination and travel mode, GPS reroutes at five blocks from the remaining path. A map pin selects the highest reachable surface at that location. Mission targets use their own elevation.
 In single player, open ESC → MISSIONS between jobs and kill frenzies. AVAILABLE lists gang phone jobs in the current district that meet the campaign and respect requirements. Select a title to start the job where you are. REPLAY COMPLETED lists jobs you have passed, regardless of current respect. Before a replay, the game writes a separate return point in `player/plyslotN_before_replay.svg`. It restores the campaign after success, failure or ESC → RETURN TO CAMPAIGN. Replay rewards and losses stay in the replay.
 
@@ -213,7 +219,7 @@ Select COLLECT GTA2 TOKENS in MISSIONS to track missing tokens in Downtown, Resi
 
 Downtown has 49 permanent tokens. If the tutorial token is missing after you collect the others, the hunt restores it at the original training location. A token already collected in training counts toward the 50.
 
-On GAME, NO RESPECT REQUIRED (`port_no_job_respect`, off by default) skips the respect check for single-player phone jobs. It leaves respect scores and other mission conditions intact and does not apply to recorded input playback or multiplayer.
+On GAME, NO RESPECT REQUIRED (`port_no_job_respect`, on by default) skips the respect check for single-player phone jobs. It leaves respect scores and other mission conditions intact and does not apply to recorded input playback or multiplayer.
 On GAME, BLOOD EFFECTS (`port_blood_effects`, on in ENHANCED, under BLOOD) adds blood the original design document asked for and the game
 never had. A car that kills a ped at speed keeps a little of its blood where it hit; new blood covers the oldest a drop
 at a time, and a respray or a repair washes it off. Tyres and feet that go through a pool of blood leave a short red

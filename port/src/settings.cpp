@@ -73,21 +73,21 @@ const Id kGraphicsSettings[] = {kPreset,
 // there is no OpenAL for 3D sound.
 #if defined(__EMSCRIPTEN__)
 const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea,
-                               kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps, kGpsDistance};
+                               kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps, kGpsDistance, kLocationNames, kCarNames, kMissionHints};
 #elif defined(__ANDROID__)
 // Android: always full screen at the display's mode, and no OpenAL for 3D sound.
 const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera,
-                               kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps, kGpsDistance,
+                               kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps, kGpsDistance, kLocationNames, kCarNames, kMissionHints,
                                kTouchGroup, kTouchControls, kTouchSize, kTouchOpacity};
 #else
 const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectRatio, kVsync, kFrameLimit, kShowFps,
                                kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin,
-                               kMinimapOnly, kGps, kStreetGps, kGpsDistance};
+                               kMinimapOnly, kGps, kStreetGps, kGpsDistance, kLocationNames, kCarNames, kMissionHints};
 #endif
 #else
 const Id kGraphicsSettings[] = {kHeadlights, kLightEffects};
 const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale,
-                               kSafeArea};
+                               kSafeArea, kLocationNames, kCarNames};
 #endif
 const s32 kNumGraphicsSettings = sizeof(kGraphicsSettings) / sizeof(kGraphicsSettings[0]);
 const s32 kNumDisplaySettings = sizeof(kDisplaySettings) / sizeof(kDisplaySettings[0]);
@@ -103,7 +103,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET", L"NO RESPECT REQUIRED", L"GPS DISTANCE"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET", L"NO RESPECT REQUIRED", L"GPS DISTANCE", L"LOCATION NAMES", L"CAR NAMES", L"MISSION HINTS"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -716,6 +716,12 @@ const char* ScreenName(Id id)
             return "port_blood_effects";
         case kNoJobRespect:
             return "port_no_job_respect";
+        case kCarNames:
+            return "port_car_names";
+        case kMissionHints:
+            return "port_mission_hints";
+        case kLocationNames:
+            return "port_location_names";
         case kGpsDistance:
             return "port_gps_distance";
         case kStreetGps:
@@ -783,11 +789,16 @@ s32 ScreenDefault(Id id)
     {
         return 18;
     }
+    if (id == kMinimap || id == kGps || id == kStreetGps || id == kGpsDistance ||
+        id == kLocationNames || id == kCarNames || id == kMissionHints || id == kNoJobRespect)
+    {
+        return 1;
+    }
     if (id == kVibration)
     {
         return 1;
     }
-    return id == kGps || id == kLighting || id == kExplodingScores || id == kVsync || id == kClock || id == kAimCamera || id == kStrafeAnimation || id == kCrosshair || id == kBlood || id == kUpdateCheck ? 1 : 0;
+    return id == kLighting || id == kExplodingScores || id == kVsync || id == kClock || id == kAimCamera || id == kStrafeAnimation || id == kCrosshair || id == kBlood || id == kUpdateCheck ? 1 : 0;
 }
 
 s32 Screen(Id id)
@@ -1468,6 +1479,21 @@ bool NoJobRespect()
     return !IsNetworkGame() && !PortSaves::Replaying() && Screen(kNoJobRespect) != 0;
 }
 
+bool CarNames()
+{
+    return Screen(kCarNames) != 0;
+}
+
+bool MissionHints()
+{
+    return Screen(kMissionHints) != 0;
+}
+
+bool LocationNames()
+{
+    return Screen(kLocationNames) != 0;
+}
+
 bool GpsDistance()
 {
     return Screen(kGpsDistance) != 0;
@@ -1578,6 +1604,12 @@ const wchar_t* Help(Id id)
             return L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND";
         case kNoJobRespect:
             return L"ACCEPT PHONE JOBS AT ANY GANG RESPECT LEVEL IN SINGLE PLAYER";
+        case kCarNames:
+            return L"SHOW CAR NAMES ON ENTRY";
+        case kMissionHints:
+            return L"SHOW JOB HINTS AND CAR ICONS";
+        case kLocationNames:
+            return L"SHOW STREET AND DISTRICT NAMES";
         case kGpsDistance:
             return L"SHOW THE REMAINING ROUTE LENGTH IN MAP BLOCKS";
         case kStreetGps:
@@ -1781,8 +1813,7 @@ void ApplyStyle(Style style)
     ApplyRenderOptions();
     // The original's dusk, or the day-night cycle as its settings are.
     SetStyleSetting(kLighting, enhanced ? 2 : 1);
-    SetStyleSetting(kControls, enhanced);
-    sTwinStick = -1;
+    // Both styles keep classic controls unless the player selects twin stick.
     SetStyleSetting(kAutosave, enhanced);
     SetStyleSetting(kRetry, enhanced);
     SetStyleSetting(kKfRespawn, enhanced);
@@ -2059,6 +2090,9 @@ void Change(Id id, s32 delta)
         case kGunEffects:
         case kBloodEffects:
         case kNoJobRespect:
+        case kLocationNames:
+        case kCarNames:
+        case kMissionHints:
         case kGpsDistance:
         case kStreetGps:
         case kGps:

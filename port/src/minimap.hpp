@@ -19,6 +19,12 @@ int TokensCollected();
 bool TrackingTokens();
 bool ToggleTokens();
 
+int FrenzyTotal();
+int FrenziesPassed();
+bool FrenzyAvailable();
+bool TrackingFrenzies();
+bool ToggleFrenzies();
+
 // With the HUD, under the briefs and the pause menu.
 void Draw();
 // The minimap drawn this frame with MINIMAP ONLY: the game's arrows are not.

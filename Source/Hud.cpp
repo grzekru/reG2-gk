@@ -2608,6 +2608,10 @@ Hud_Brief::Hud_Brief()
 MATCH_FUNC(0x5d4a10)
 void Hud_CarName::DrawCarName()
 {
+#if defined(GTA2_PORT)
+    if (mDisplayTime && !mRadioStation && !PortSettings::CarNames())
+        return;
+#endif
     if (mDisplayTime)
     {
         // u32: converts with the Fix16(u32) constructor, whose out-of-line copy is 0x4926F0
@@ -2680,6 +2684,9 @@ void Hud::CalcCarNameTextWidth()
 MATCH_FUNC(0x5d5240)
 void Hud::ShowCarName(const wchar_t* pName)
 {
+#if defined(GTA2_PORT)
+    mCarName.mRadioStation = false;
+#endif
     mCarName.mDisplayTime = 120;
     wcscpy(mCarName.mCarName, pName);
     gText_0x14->StrToUpper(mCarName.mCarName);
@@ -2853,6 +2860,10 @@ Hud_MpMessage::Hud_MpMessage()
 MATCH_FUNC(0x5d5900)
 void Hud_MapZone::DrawZoneName()
 {
+#if defined(GTA2_PORT)
+    if (mTimer && !PortSettings::LocationNames())
+        return;
+#endif
     if (mTimer)
     {
         s32 width = get_user_sprite_width(159);

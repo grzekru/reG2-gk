@@ -1,4 +1,4 @@
-#include "../src/gps.hpp"
+#include "../src/gps_flights.hpp"
 #include <cassert>
 
 int main()
@@ -34,7 +34,7 @@ int main()
     map.Add(42, 0, 0);
     assert(length(0, 0, 1, 40, 0, -1, true) == 41);
     assert(length(20, 0, 1, 40, 0, -1, true) == 21);
-    assert(length(0, 0, 1, 42, 0, -1, true) == 41);
+    assert(length(0, 0, 1, 42, 0, -1, true) == 42);
     assert(length(0, 0, 1, 42, 0, -1) == 42);
     assert(length(40, 0, 1, 0, 0, -1) == 41);
     // In a car take the longer street around the footpath. A wall also forces a detour on foot.
@@ -47,7 +47,41 @@ int main()
             map.Add(x, 1, 0);
         }
         assert(length(0, 0, 1, 2, 0, -1, true) == 5);
-        assert(length(0, 0, 1, 2, 0, -1) == (wall ? 5u : 3u));
+        assert(length(0, 0, 1, 2, 0, -1) == (wall ? 4u : 3u));
+    }
+    // A clear square is walkable in all four diagonal directions.
+    // Cars still follow the orthogonal edges. A fence on either side
+    // of the corner forces the walker around the remaining open side.
+    for (int dx : {-1, 1})
+    for (int dy : {-1, 1})
+    for (int fence : {0, 1, 2})
+    {
+        map.Reset();
+        map.Add(4, 4, 1);
+        map.Add(4 + dx, 4, 1, true, fence == 1 ? (dy > 0 ? 8 : 4) : 0);
+        map.Add(4, 4 + dy, 1, true, fence == 2 ? (dx > 0 ? 2 : 1) : 0);
+        map.Add(4 + dx, 4 + dy, 1);
+        assert(length(4, 4, 2, 4 + dx, 4 + dy, 2, true) == 3);
+        assert(length(4, 4, 2, 4 + dx, 4 + dy, 2) == (fence ? 3u : 2u));
+        if (!fence)
+        {
+            assert(!map.IsJump(map.At(0), map.At(3)));
+            assert(std::abs(map.Remaining(4.5f, 4.5f, 2) - std::sqrt(2.f)) < .001f);
+        }
+    }
+    // A ramp two tiles wide allows a diagonal across the transition.
+    // A lower walkway beneath one side cannot substitute for that ramp.
+    for (bool lower : {false, true})
+    {
+        map.Reset();
+        map.Add(0, 0, 1);
+        map.Add(0, 1, 1);
+        if (lower)
+            map.Add(1, 0, 0);
+        else
+            map.Add(1, 0, 2, false, 0, 0, .25f, .5f);
+        map.Add(1, 1, 2, false, 0, 0, .25f, .5f);
+        assert(length(0, 0, 2, 1, 1, -1) == (lower ? 3u : 2u));
     }
     // Two one-way streets with unmarked intersections. Cars take the loop, walkers go straight.
     for (unsigned shift : {0u, 4u})
@@ -111,7 +145,9 @@ int main()
     assert(length(0, 0, 1, 0, 0, 1) == 1);
     assert(length(0, 0, 1, 0, 0, 2) == 9);
     assert(length(0, 0, 2, 0, 0, 2) == 1);
-    assert(length(0, 0, 2, 0, 0, 1) == 9);
+    // Walk off the open edge, but drive down the ramp.
+    assert(length(0, 0, 2, 0, 0, 1) == 3);
+    assert(length(0, 0, 2, 0, 0, 1, true) == 9);
     // Bridge with two shallow ramps and support walls below the deck.
     assert(map.SurfaceWalls(1, 2, .5f, 0, 1) == 3);
     assert(map.SurfaceWalls(8, 4, 1, 0, 0) == 4);
@@ -161,7 +197,7 @@ int main()
     }
 
     // Downtown token 23. One empty tile separates the high roof from
-    // the landing. The opposite climb and driving across are impossible.
+    // the landing. Drivers must get out to jump. The opposite climb is impossible.
     for (bool fence : {false, true})
     {
         map.Reset();
@@ -171,7 +207,8 @@ int main()
         map.Add(159, 118, 4, false, 5);
         if (fence)
             map.SetFaces(161, 118, 6, 1);
-        assert(length(162, 118, 6, 159, 118, 5, true) == 1);
+        assert(length(162, 118, 6, 159, 118, 5, true) == (fence ? 1u : 3u));
+        assert(map.ContinueOnFoot() == !fence && !map.NeedsCarJump());
         assert(length(162, 118, 6, 159, 118, 5) == (fence ? 1u : 3u));
         assert(length(160, 118, 5, 162, 118, 6) == 1);
     }
@@ -211,7 +248,8 @@ int main()
             map.SetFaces(4 + dx, 4, 5, dy > 0 ? 8 : 4);
         if (side == 2)
             map.SetFaces(4, 4 + dy, 5, dx > 0 ? 2 : 1);
-        assert(length(4, 4, 5, 4 + dx, 4 + dy, 4, true) == 1);
+        assert(length(4, 4, 5, 4 + dx, 4 + dy, 4, true) == (side ? 1u : 2u));
+        assert(map.ContinueOnFoot() == !side && !map.NeedsCarJump());
         assert(length(4, 4, 5, 4 + dx, 4 + dy, 4) == (side ? 1u : 2u));
         assert(map.IsJump(map.At(0), map.At(1)));
     }
@@ -244,6 +282,55 @@ int main()
     map.Add(1, 0, 5, false, 0, 0, .25f, -.5f);
     assert(length(0, 0, 5, 1, 0, 5) == 1);
 
+    // A flat two-level drop costs a health reserve. Re-evaluate the same
+    // target when the player loses health, including consecutive drops.
+    map.Reset();
+    map.Add(0, 0, 5, false);
+    map.Add(1, 0, 3, false);
+    map.Add(2, 0, 1, false);
+    auto descend = [&](int health, bool car = false) {
+        return map.Route(.5f, .5f, 6, 2.5f, .5f, 2, car, health).size();
+    };
+    assert(descend(100, true) == 1);
+    assert(descend(65) == 3);
+    assert(descend(64) == 2);
+    assert(descend(33) == 2);
+    assert(descend(32) == 1);
+    assert(map.DamagingDrop(map.At(0), map.At(1)));
+    assert(length(2, 0, 2, 0, 0, 6) == 1);
+
+    // Reject lethal drops, fences at intermediate height and unsafe ground.
+    for (int type = 0; type < 3; ++type)
+    {
+        map.Reset();
+        map.Add(0, 0, 5, false);
+        map.Add(1, 0, type == 0 ? 2 : 3, false);
+        if (type == 1)
+            map.SetFaces(1, 0, 5, 1);
+        if (type == 2)
+            map.SetFaces(1, 0, 3, 0, true);
+        assert(map.Route(.5f, .5f, 6, 1.5f, .5f, 4, false, 100).size() == 1);
+    }
+
+    // Take the shorter drop when it leaves at least one HP.
+    map.Reset();
+    map.Add(0, 0, 4, false);
+    map.Add(1, 0, 2, false);
+    map.Add(0, 1, 3, false);
+    map.Add(1, 1, 3, false);
+    assert(map.Route(.5f, .5f, 5, 1.5f, .5f, 3, false, 33).size() == 2);
+    const auto& safe = map.Route(.5f, .5f, 5, 1.5f, .5f, 3, false, 32);
+    assert(safe.size() == 3);
+    for (size_t i = 1; i < safe.size(); ++i)
+        assert(!map.DamagingDrop(map.At(safe[i-1]), map.At(safe[i])));
+
+    // Both routes meet at the same ledge. Save the only affordable
+    // damaging drop for the last step, unless both are survivable.
+    map.Add(2, 0, 0, false);
+    const auto& detour = map.Route(.5f, .5f, 5, 2.5f, .5f, 1, false, 64);
+    assert(detour.size() == 4 && map.At(detour.back()).height == 1);
+    assert(map.Route(.5f, .5f, 5, 2.5f, .5f, 1, false, 65).size() == 3);
+
     // Remaining distance follows turns and advances between block centres.
     map.Reset();
     assert(map.Remaining(.5f, .5f, 1) == 0);
@@ -263,6 +350,126 @@ int main()
     assert(length(0, 0, 3, 1, 1, 2) == 2);
     assert(std::abs(map.Remaining(.5f, .5f, 3) - std::sqrt(3.f)) < .001f);
 
+    // Jump the gap on foot, keep the full detour for a car.
+    map.Reset();
+    for (int y = 0; y <= 80; ++y)
+    {
+        map.Add(0, y, 2, false);
+        map.Add(2, y, 2, false);
+    }
+    map.Add(1, 80, 2, false);
+    assert(length(0, 0, 3, 2, 0, 3) == 2);
+    assert(length(0, 0, 3, 2, 0, 3, true) == 163);
+
+    // Residential token 17. Enter from the side near the ramp, then
+    // drive back to the start of the approach. The deck is a level lower.
+    for (int obstacle = 0; obstacle < 4; ++obstacle)
+    {
+        map.Reset();
+        for (int x = 89; x <= 105; ++x)
+        {
+            map.Add(x, 204, 1, false);
+            map.Add(x, 205, 1, true);
+        }
+        for (int x = 85; x <= 88; ++x)
+            map.Add(x, 204, x >= 87 ? 2 : 3, false, 0, 0, x % 2 ? .75f : .25f, -.5f);
+        for (int x = 74; x <= (obstacle == 1 ? 76 : 78); ++x)
+            map.Add(x, 204, 2, false);
+        map.Add(73, 204, 3, false, 0, 0, .25f, -.5f);
+        map.Add(72, 204, 3, false, 0, 0, .75f, -.5f);
+        for (int x = 68; x <= 71; ++x)
+            map.Add(x, 204, 3, false);
+        if (obstacle == 2)
+            map.SetFaces(76, 204, 2, 0, true);
+        if (obstacle == 3)
+            map.SetFaces(81, 204, 4, 1);
+        for (bool car : {true, false})
+        {
+            const auto& route = map.Route(91.5f, 205.5f, 2, 68.5f, 204.5f, 4, car);
+            assert(map.NeedsCarJump() == !obstacle);
+            if (obstacle)
+                continue;
+            const auto lip = std::find_if(route.begin(), route.end(), [&](int id) { return map.At(id).x == 85; });
+            assert(lip != route.end() && lip - route.begin() >= 20);
+            for (int k = 0; k <= 20; ++k)
+                assert(map.At(lip[-k]).x == 85 + k && map.At(lip[-k]).y == 204);
+            assert(map.At(lip[1]).x == 78 && map.At(route.back()).height == 4);
+        }
+
+        // Token 18 continues in the same lane after token 17. There
+        // are only 17 tiles between the first landing and the next lip.
+        for (int x : {67, 66, 62, 61})
+            map.Add(x, 204, x >= 66 ? 4 : 5, false, 0, 0, (x == 67 || x == 62) ? .25f : .75f, -.5f);
+        for (int x = 63; x <= 65; ++x)
+            map.Add(x, 204, 4, false);
+        for (int x = 49; x <= 52; ++x)
+            for (int y = 202; y <= 204; ++y)
+                map.Add(x, y, 4, false);
+        for (bool car : {true, false})
+        {
+            const auto& route = map.Route(91.5f, 205.5f, 2, 52.5f, 202.5f, 5, car);
+            assert(map.CarJumpsLeft() == (obstacle ? 0 : 2));
+            if (!obstacle)
+            {
+                const auto& end = map.At(route.back());
+                assert(end.x == 52 && end.y == 202 && end.height == 5);
+                map.Route(68.5f, 204.5f, 4, 52.5f, 202.5f, 5, car);
+                assert(map.CarJumpsLeft() == 1);
+            }
+        }
+        if (!obstacle)
+        {
+            // New target while already on the middle deck.
+            map.Route(68.5f, 204.5f, 4, 68.5f, 204.5f, 4, true);
+            map.Route(68.5f, 204.5f, 4, 52.5f, 202.5f, 5, true);
+            assert(map.CarJumpsLeft() == 1);
+            map.Route(49.5f, 204.5f, 5, 52.5f, 202.5f, 5, true);
+            assert(!map.NeedsCarJump());
+            map.Route(91.5f, 205.5f, 2, 52.5f, 202.5f, -1, true);
+            assert(map.CarJumpsLeft() == 2);
+            map.SetFaces(57, 204, 6, 1);
+            map.Route(91.5f, 205.5f, 2, 52.5f, 202.5f, 5, true);
+            assert(!map.NeedsCarJump());
+        }
+    }
+
+    // Residential token 48: the pavement under the pickup is four levels
+    // too low. A car can drop onto the approach and clear a five-tile gap.
+    for (int obstruction = 0; obstruction <= 4; ++obstruction)
+    {
+        map.Reset();
+        for (int x = 116; x <= 126; ++x)
+        {
+            map.Add(x, 237, 1, false);
+            if (x == 124 && obstruction == 2)
+                continue;
+            if (x <= 121)
+                map.Add(x, 237, 6, false, 0, 0, (x - 114 + .5f) / 8, .125f);
+            else
+                map.Add(x, 237, 6, false);
+        }
+        for (int x = 132; x < 136; ++x)
+            map.Add(x, 237, x < 134 ? 6 : 5, false, 0, 0, x % 2 ? .25f : .75f, -.5f);
+        for (int x = 136; x < 158; ++x)
+            map.Add(x, 237, 4, false, obstruction == 1 && x == 145 ? 1 : 0);
+        map.Add(158, 237, 5, false);
+        if (obstruction == 3)
+            map.SetFaces(129, 237, 7, 2);
+        if (obstruction == 4)
+            map.SetFaces(126, 237, 6, 0, true);
+        for (bool car : {false, true})
+        {
+            const auto& route = map.Route(158.5f, 237.5f, 6, 116.5f, 237.5f, 6.3136f, car, 56);
+            assert(map.NeedsCarJump() == !obstruction);
+            if (obstruction)
+                continue;
+            assert(map.At(route.back()).height == 6.3125f);
+            assert(map.At(route[26]).x == 132 && map.At(route[27]).x == 126);
+            map.Route(126.5f, 237.5f, 7, 116.5f, 237.5f, 6.3136f, car, 56);
+            assert(!map.NeedsCarJump());
+        }
+    }
+
     // A disconnected roof cannot be chosen over the reachable ground.
     map.Reset();
     map.Add(0, 0, 0);
@@ -270,4 +477,78 @@ int main()
     map.Add(1, 0, 3);
     const auto& path = map.Route(.5f, .5f, 1, 1.5f, .5f, -1, false);
     assert(path.size() == 2 && map.At(path.back()).height == 1);
+
+    // Gate opens and closes without moving the player or the waypoint.
+    map.Reset();
+    map.Add(0, 0, 1);
+    map.Add(1, 0, 1, false, 1);
+    map.SetFaces(1, 0, 2, 1);
+    assert(length(0, 0, 2, 1, 0, 2) == 1 && map.IsPartial());
+    map.SetGate(1, 0, 2, 1, true);
+    assert(length(0, 0, 2, 1, 0, 2) == 2 && !map.IsPartial());
+    map.SetGate(1, 0, 2, 1, false);
+    assert(length(0, 0, 2, 1, 0, 2) == 1 && map.IsPartial());
+
+    // An airborne token cannot be reached by walking underneath it.
+    map.Reset();
+    for (int x = 0; x <= 20; ++x)
+        map.Add(x, 0, 1);
+    map.AddFlight(0, 0, 2, 4, 20, 4, false, true);
+    assert(length(0, 0, 2, 20, 0, 2) == 21 && !map.NeedsCarJump());
+    assert(length(0, 0, 2, 20, 0, 4, true) == 6 && map.NeedsCarJump());
+    assert(length(12, 0, 6, 20, 0, 4, true) == 6 && !map.IsPartial());
+    assert(length(20, 0, 2, 20, 0, 2) == 1);
+
+    // A curved double jump and a final gap only a pedestrian can cross.
+    map.Reset();
+    map.Add(0, 0, 1);
+    map.Add(2, 3, 3);
+    map.Add(5, 6, 4);
+    map.Add(7, 6, 4);
+    map.AddRun({{0, 0, 2}, {2, 3, 4}, {5, 6, 5}});
+    assert(length(0, 0, 2, 7, 6, 5, true) == 4 && map.CarJumpsLeft() == 2);
+    assert(length(5, 6, 5, 7, 6, 5, true) == 2 && map.ContinueOnFoot());
+    assert(!map.NeedsCarJump() && !map.IsPartial());
+
+    // Industrial factory. Land at the low edge, then drop across a gap.
+    map.Reset();
+    map.Add(0, 0, 3);
+    map.Add(2, 0, 4, false, 0, 0, .25f, .5f);
+    assert(length(0, 0, 4, 2, 0, 4) == 2);
+    map.Reset();
+    map.Add(0, 0, 4);
+    map.Add(2, 0, 2);
+    assert(map.Route(.5f, .5f, 5, 2.5f, .5f, 3, false, 32).size() == 1);
+    assert(map.Route(.5f, .5f, 5, 2.5f, .5f, 3, false, 33).size() == 2);
+
+    // Downtown token 30. The closest parking tile (28,103) faces
+    // a wall. Stay in the car up to the open crossing at (28,101).
+    map.Reset();
+    for (int y = 101; y <= 103; ++y)
+    {
+        for (int x = 28; x <= 30; ++x)
+            map.Add(x, y, 4, false, x == 28 && y > 101 ? 1 : 0);
+        map.Add(27, y, 1);
+        for (int x = 24; x <= 26; ++x)
+            map.Add(x, y, 4, false, x == 26 && y > 101 ? 2 : 0);
+    }
+    for (int level : {-1, 5})
+    {
+        assert(length(30, 101, 5, 24, 103, level, true) == 6);
+        assert(!map.IsPartial() && !map.NeedsCarJump() && !map.ContinueOnFoot());
+        assert(length(28, 101, 5, 24, 103, level, true) == 4);
+        assert(map.ContinueOnFoot() && !map.NeedsCarJump());
+        assert(length(28, 101, 5, 24, 103, level) == 4);
+        assert(!map.ContinueOnFoot() && !map.IsPartial());
+        assert(length(26, 101, 5, 24, 103, level) == 3);
+    }
+
+    // Industrial crates. One clear side allows a level diagonal jump.
+    map.Reset();
+    map.Add(6, 45, 2);
+    map.Add(5, 45, 2, false, 15);
+    map.Add(5, 45, 3);
+    map.Add(6, 44, 1);
+    map.Add(5, 44, 2);
+    assert(length(6, 45, 3, 5, 44, 3) == 2);
 }

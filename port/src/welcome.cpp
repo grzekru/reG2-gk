@@ -270,7 +270,7 @@ void DrawTexts()
     const PortSettings::Style styles[2] = {PortSettings::kClassicStyle, PortSettings::kEnhancedStyle};
     const wchar_t* const kLines[2][4] = {
         {L"THE GAME AS IT WAS IN 1999", NULL, NULL, NULL},
-        {L"REFINED LIGHTS AND SHADOWS", L"DAY AND NIGHT CYCLE", L"TWIN STICK CONTROLS", L"AUTOSAVE AND JOB RETRY"}};
+        {L"REFINED LIGHTS AND SHADOWS", L"DAY AND NIGHT CYCLE", L"AUTOSAVE AND JOB RETRY", NULL}};
     for (s32 i = 0; i < 2; i++)
     {
         const bool selected = sSelected == styles[i];

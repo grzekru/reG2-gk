@@ -87,6 +87,7 @@ enum Kind
     kVoteYes,
     kVoteNo,
     kTokens,
+    kFrenzies,
     kStartMission,
     kEndReplay,
 };
@@ -99,8 +100,8 @@ struct Item
     const wchar_t* mTitle; // its group's title above it, in English, NULL if none
 };
 
-const s32 kMaxItems = PortMissions::kMaxJobs + 2;
-bool sTokens;
+const s32 kMaxItems = PortMissions::kMaxJobs + 3;
+bool sTokens, sFrenzies;
 PortMissions::Job sJobs[PortMissions::kMaxJobs];
 s32 sJobCount;
 const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CONTROLS", L"STATISTICS",
@@ -264,7 +265,7 @@ s32 Items(Page page, Item* pItems)
             }
             if (inGame && !sNetwork && PortMissions::Repeating())
                 pItems[n++] = Item{kEndReplay, 0, false};
-            else if (inGame && !sNetwork && (sJobCount || sTokens))
+            else if (inGame && !sNetwork && (sJobCount || sTokens || sFrenzies))
                 pItems[n++] = Item{kGoTo, kMissionsPage, false};
             if (inGame && sStatRows)
             {
@@ -311,6 +312,8 @@ s32 Items(Page page, Item* pItems)
         case kMissionsPage:
             if (sTokens)
                 pItems[n++] = Item{kTokens, 0, false};
+            if (sFrenzies)
+                pItems[n++] = Item{kFrenzies, 0, false};
             for (int completed = 0; completed <= 1; ++completed)
             {
                 const wchar_t* heading = completed ? L"REPLAY COMPLETED" : L"AVAILABLE";
@@ -372,6 +375,12 @@ const wchar_t* EnglishName(const Item& item)
             return L"DEFAULT KEYS";
         case kEndReplay:
             return L"RETURN TO CAMPAIGN";
+        case kFrenzies:
+            if (PortMinimap::FrenziesPassed() >= PortMinimap::FrenzyTotal())
+                return L"ALL FRENZIES PASSED";
+            if (!PortMinimap::TrackingFrenzies() && !PortMinimap::FrenzyAvailable())
+                return L"NO FRENZIES LEFT";
+            return PortMinimap::TrackingFrenzies() ? L"STOP FRENZY HUNT" : L"KILL FRENZY HUNT";
         case kTokens:
             if (PortMinimap::TokensCollected() == PortMinimap::TokenTotal())
                 return L"ALL GTA2 TOKENS FOUND";
@@ -1058,6 +1067,10 @@ void ItemValues(const Item& item, wchar_t (*pTexts)[kTextLength])
     {
         RetryRows(pTexts);
     }
+    else if (item.mKind == kFrenzies)
+    {
+        swprintf(pTexts[0], L"%d/%d", PortMinimap::FrenziesPassed(), PortMinimap::FrenzyTotal());
+    }
     else if (item.mKind == kTokens)
     {
         swprintf(pTexts[0], L"%d/%d", PortMinimap::TokensCollected(), PortMinimap::TokenTotal());
@@ -1141,6 +1154,9 @@ bool HidesLogo()
 
 f32 ListTop()
 {
+    // The full display page needs room for two help lines and the controls below BACK.
+    if (sPage == kDisplayPage && port_GameRunning())
+        return 48;
     return port_GameRunning() ? kGameListTop : (HidesLogo() ? kNoLogoListTop : kListTop);
 }
 
@@ -1250,7 +1266,7 @@ void GetLayout(Layout* pLayout)
     for (s32 i = 0; i < (saves ? sNumSaves : count); i++)
     {
         const Item item = saves ? Item{kSave, i, false} : pItems[i];
-        if (item.mKind == kSetting || item.mKind == kBinding || item.mKind == kSave || item.mKind == kRadio || item.mKind == kStartMission || item.mKind == kTokens)
+        if (item.mKind == kSetting || item.mKind == kBinding || item.mKind == kSave || item.mKind == kRadio || item.mKind == kStartMission || item.mKind == kTokens || item.mKind == kFrenzies)
         {
             ItemValues(item, texts);
             // As wide as when selected: the red font is wider.
@@ -1614,7 +1630,9 @@ void Open()
 {
     sPage = kMainPage;
     sSelected[kMainPage] = 0;
-    sTokens = port_GameRunning() && PortMinimap::TokenTotal() > 0 && PortMissions::Ready();
+    const bool ready = port_GameRunning() && PortMissions::Ready();
+    sTokens = ready && PortMinimap::TokenTotal() > 0;
+    sFrenzies = ready && PortMinimap::FrenzyTotal() > 0;
     sJobCount = port_GameRunning() ? PortMissions::List(sJobs) : 0;
     sRetry = PortSaves::kNoCheckpoint;
     sStatRows = 0;
@@ -1843,6 +1861,8 @@ Result HandleInput(Input input)
         case kSelect:
             switch (item.mKind)
             {
+                case kFrenzies:
+                    return PortMinimap::ToggleFrenzies() ? kClosed : kNothing;
                 case kTokens:
                     return PortMinimap::ToggleTokens() ? kClosed : kNothing;
                 case kStartMission:
@@ -2078,7 +2098,8 @@ void Draw(f32 scale, f32 left, f32 top, bool panel)
     const f32 helpRight = logos ? kRightLogoLeft : layout.mPanelRight - 10;
     if (panel)
     {
-        Rect(layout.mPanelLeft, kGamePanelTop, layout.mPanelRight, hintsY + kGameListTop - kGamePanelTop, 0);
+        const f32 inset = kGameListTop - kGamePanelTop;
+        Rect(layout.mPanelLeft, ListTop() - inset, layout.mPanelRight, hintsY + inset, 0);
     }
     if (HidesLogo())
     {

@@ -59,6 +59,7 @@
 // Port: RETRY JOBS, the autosave at the area's end and the autosave's spawn.
 #include "../port/src/autosave.hpp"
 #include "../port/src/retry.hpp"
+#include "../port/src/mission_hints.hpp"
 #include "../port/src/settings.hpp"
 #include "../port/src/saves.hpp"
 #include "../port/src/net_hooks.hpp" // a network client's level start (gPortScriptCommandRuns)
@@ -2433,6 +2434,13 @@ void ScriptThread::Handle_DISPLAY_MESSAGE()
 {
     SCR_TWO_PARAMS* pCmd = reinterpret_cast<SCR_TWO_PARAMS*>(gBasePtr);
     u8 type = static_cast<u8>(reinterpret_cast<SCR_TWO_PARAMS*>(gBasePtr)->mUnsigned2);
+#if defined(GTA2_PORT)
+    auto& hints = PortMissionHints::Job();
+    if (pCmd->mType != SCRCMD_DISPLAY_MESSAGE)
+        hints.Brief(pCmd->mCmdThis, pCmd->mUnsigned1);
+    else if (type == 1 || type == 2)
+        hints.Brief(pCmd->mCmdThis, 0);
+#endif
     if (type == 1)
     {
         gRoot_sound.PlayVoice(voice_line::jobcomplete_22);
@@ -2780,6 +2788,11 @@ void ScriptThread::Handle_IS_CHAR_IN_CAR()
     {
         mCondResult = false;
     }
+#if defined(GTA2_PORT)
+    auto& hints = PortMissionHints::Job();
+    if (hints.Contains(pCmd->mCmdThis) && pPed && pPed->mPlayer && pPed->mPlayer->mIsUser && !mCondResult)
+        hints.car = {pCarPointer->mCar, {L"GET IN", PortMissionHints::markedCar}, 25};
+#endif
     ScriptThread::Next(gBasePtr);
 }
 
@@ -2799,6 +2812,11 @@ void ScriptThread::Handle_IS_CHAR_IN_MODEL()
     {
         mCondResult = false;
     }
+#if defined(GTA2_PORT)
+    auto& hints = PortMissionHints::Job();
+    if (hints.Contains(pCmd->mCmdThis) && pPed && pPed->mPlayer && pPed->mPlayer->mIsUser && !mCondResult)
+        hints.required = {nullptr, {L"GET", pCmd->mSigned2}, 25};
+#endif
     ScriptThread::Next(gBasePtr);
 }
 
@@ -4543,6 +4561,11 @@ void ScriptThread::Handle_BEEN_PUNCHED_BY()
     {
         mCondResult = false;
     }
+#if defined(GTA2_PORT)
+    auto& hints = PortMissionHints::Job();
+    if (hints.Contains(pCmd->mCmdThis) && pPointerAttacker->mChar->is_player() && !mCondResult)
+        hints.person = {pPointerVictim->mChar, {L"PUNCH TARGET"}, 25};
+#endif
     ScriptThread::Next(gBasePtr);
 }
 
@@ -6366,6 +6389,16 @@ void ScriptThread::LocSecChar()
     SCR_POINTER* pChar2 = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(pCmd->mChar2Idx));
 
     Ped* pCenter = pChar2->mChar;
+#if defined(GTA2_PORT)
+    auto& hints = PortMissionHints::Job();
+    if (hints.Contains(pCmd->mCmdThis) && (pChar1->mChar->is_player() || pCenter->is_player()))
+    {
+        Ped* target = pChar1->mChar->is_player() ? pCenter : pChar1->mChar;
+        const wchar_t* action = pCmd->mType == SCRCMD_LOC_SEC_CHAR_CAR ? L"APPROACH IN CAR" :
+                                pCmd->mType == SCRCMD_LOC_SECOND_CHAR ? L"APPROACH ON FOOT" : L"APPROACH TARGET";
+        hints.person = {target, {action}, 25};
+    }
+#endif
     Fix16 centerX = pCenter->get_cam_x();
     Fix16 centerY = pCenter->get_cam_y();
     Fix16 centerZ = pCenter->get_cam_z();

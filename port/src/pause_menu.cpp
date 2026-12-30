@@ -873,7 +873,7 @@ void Draw()
             sStationPending = false;
             if (StationName())
             {
-                gHud_2B00->ShowCarName(StationName());
+                gHud_2B00->ShowRadioName(StationName());
             }
         }
         return;
