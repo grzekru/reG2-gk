@@ -664,8 +664,8 @@ static f32 Transcript(f32 top, f32 room, f32 scale, f32 left, f32 menuTop)
     const f32 kSize = 0.85f;
     Hud_Brief& brief = gHud_2B00->mBrief;
     const Hud_Brief saved = brief;
-    const Fix16 hudScale = gViewCamera->mUiScale;
-    gViewCamera->mUiScale = Fx(scale * kSize);
+    // Opening the menu can measure the transcript before the first Game::Draw
+    // after a retry. Only drawing the brief needs the camera's UI scale.
     sDrawingStats = scale > 0;
     sStatScale = scale * kSize;
     // DrawBrief's face spans about x 8 to 56 and y 412 to 474, its last line ends at y 480: the face's left at x 50.
@@ -690,15 +690,17 @@ static f32 Transcript(f32 top, f32 room, f32 scale, f32 left, f32 menuTop)
         sStatTop = menuTop + (top + bottom - 480 * kSize) * scale;
         if (scale > 0)
         {
+            const Fix16 hudScale = gViewCamera->mUiScale;
+            gViewCamera->mUiScale = Fx(sStatScale);
             brief.mFaceVariant = 0;
             brief.DrawBrief();
+            gViewCamera->mUiScale = hudScale;
         }
         height = bottom;
         pLast = pEntry;
         count++;
     }
     sDrawingStats = false;
-    gViewCamera->mUiScale = hudScale;
     brief = saved;
     return height;
 }
