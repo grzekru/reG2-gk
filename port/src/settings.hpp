@@ -63,6 +63,8 @@ enum Id
     kBloodEffects,
     kGps,
     kStreetGps,
+    kNoJobRespect,
+    kGpsDistance,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -141,7 +143,9 @@ f32 HudScale();
 // MINIMAP: a map of the streets around the player in a corner of the HUD (minimap.hpp).
 bool Minimap();
 bool Gps();
+bool NoJobRespect();
 bool StreetGps();
+bool GpsDistance();
 // MINIMAP ONLY: with MINIMAP, the game's arrows round the player hidden, phones and targets on the minimap alone.
 bool MinimapOnly();
 // MINIMAP STYLE: the minimap's skin, an index of PortMinimap's kSkins (0 the police scanner, 1 the round radar).

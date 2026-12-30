@@ -6,6 +6,7 @@
 #if defined(GTA2_PORT_SDL)
 #include "Cranes.hpp"
 #include "Game.hpp"
+#include "GameSession.hpp"
 #include "Gang.hpp"
 #include "Hud.hpp"
 #include "ObjectPool.hpp"
@@ -16,7 +17,6 @@
 #include "TextTable.hpp"
 #include "block_face.hpp"
 #include "enums.hpp"
-#include "explored.hpp"
 #include "gtx_0x106C.hpp"
 #include "map_0x370.hpp"
 #include "png.hpp"
@@ -334,15 +334,16 @@ void AddRoads(s32 x, s32 y)
     for (s32 z = (pCol->mHeight < kLevels ? pCol->mHeight : kLevels) - 1; z >= pCol->mOffset; z--)
     {
         const gmp_block_info* pBlock = &pDmap->mBlock[pCol->mBlockd[z - pCol->mOffset]];
-        if (IS_AIR_TYPE(pBlock->mSlopeType) || gGtx_0x106C->IsRemappedWaterTile(pBlock->mLid & block_face::tile_idx_mask))
-            continue;
-        const bool ramp = IS_GRADIENT_SLOPE(pBlock->mSlopeType);
         const auto wallMask = [](const gmp_block_info& face) {
             return ((face.mLeft & block_face::wall) ? 1u : 0u) | ((face.mRight & block_face::wall) ? 2u : 0u) |
                    ((face.mTop & block_face::wall) ? 4u : 0u) | ((face.mBottom & block_face::wall) ? 8u : 0u);
         };
+        // A fence can occupy an otherwise empty tile along a jump.
+        sRoads.SetFaces(x, y, z, wallMask(*pBlock));
+        if (IS_AIR_TYPE(pBlock->mSlopeType) || gGtx_0x106C->IsRemappedWaterTile(pBlock->mLid & block_face::tile_idx_mask))
+            continue;
+        const bool ramp = IS_GRADIENT_SLOPE(pBlock->mSlopeType);
         const unsigned above = z + 1 < pCol->mHeight ? wallMask(pDmap->mBlock[pCol->mBlockd[z + 1 - pCol->mOffset]]) : 0u;
-        const unsigned walls = RoadMap::SurfaceWalls(ramp, wallMask(*pBlock), above);
         float centre = 1, riseX = 0, riseY = 0;
         if (ramp)
         {
@@ -357,6 +358,7 @@ void AddRoads(s32 x, s32 y)
                 case EAST_4: riseX = rise; break;
             }
         }
+        const unsigned walls = RoadMap::SurfaceWalls(wallMask(*pBlock), above, centre, riseX, riseY);
         sRoads.Add(x, y, z, GET_BLOCK_TYPE(pBlock->mSlopeType) == ROAD, walls, pBlock->mArrows, centre, riseX, riseY);
     }
 }
@@ -755,7 +757,11 @@ std::vector<Turf> sTurfs;
 std::vector<Gang*> sGangs;
 std::vector<District> sDistricts;
 bool sWaypoint;
-f32 sWaypointX, sWaypointY;
+f32 sWaypointX, sWaypointY, sWaypointZ = -1;
+static bool sTrackingTokens;
+static int sToken = -1;
+static int sLastCollected;
+int sTokenNoticeTicks;
 
 u32 Rgba(f32 r, f32 g, f32 b, f32 a)
 {
@@ -819,6 +825,9 @@ bool GangColour(s32 arrowColour, f32* pRgb)
 
 void ToggleWaypoint(f32 x, f32 y, f32 radius)
 {
+    sTrackingTokens = false;
+    sToken = -1;
+    sWaypointZ = -1;
     if (sWaypoint && fabsf(sWaypointX - x) < radius && fabsf(sWaypointY - y) < radius)
     {
         sWaypoint = false;
@@ -920,12 +929,6 @@ void LandBounds(f32* pRect)
     memcpy(pRect, sLand, sizeof(sLand));
 }
 
-bool Found(const Pin& pin)
-{
-    // The church is where the player saves, so it is always shown.
-    return pin.mSlot == kSaveSlot || PortExplored::IsExplored(pin.mX, pin.mY);
-}
-
 const Sprite* PlayerSprite()
 {
     const Player* pPlayer = gGame_0x40 ? gGame_0x40->mLocalPlayer : NULL;
@@ -938,6 +941,69 @@ const Sprite* ReadySprite()
     return sBuilt ? PlayerSprite() : NULL;
 }
 
+static bool DowntownTokens()
+{
+    return !strcmp(gGameSession.GetScriptName(), "data\\wil.scr");
+}
+
+// Keep only the token index and position. The pickup frees the object before
+// the next map update, and the same pool entry may already have another use.
+static void UpdateTokens(const Sprite& player)
+{
+    if (!gObject_5C || !gObject_2C_Pool || !gScriptManager || gScriptManager->IsOnMission() || gScriptManager->IsKillFrenzyActive())
+    {
+        sWaypoint = false;
+        sToken = -1;
+        return;
+    }
+    if (sToken >= 0 && gObject_5C->mUncollectedTokens[sToken])
+    {
+        sWaypoint = true;
+        return;
+    }
+    const int total = TokenTotal();
+    const int collected = TokensCollected();
+    sToken = -1;
+    sWaypoint = false;
+    sWaypointZ = -1;
+    if (collected == total)
+    {
+        sTrackingTokens = false;
+        return;
+    }
+    f32 best = 0;
+    // Static pickups are allocated outside the pool's update list.
+    for (const Object& obj : gObject_2C_Pool->mPool)
+    {
+        if (obj.mModel != objects::secret_token_266 || !obj.mSprite)
+            continue;
+        const int id = obj.GetParam();
+        if (id >= total || !gObject_5C->mUncollectedTokens[id])
+            continue;
+        const Sprite& sprite = *obj.mSprite;
+        const f32 dx = ToF(sprite.mXy.x) - ToF(player.mXy.x);
+        const f32 dy = ToF(sprite.mXy.y) - ToF(player.mXy.y);
+        const f32 dz = ToF(sprite.mZpos) - ToF(player.mZpos);
+        const f32 distance = dx * dx + dy * dy + dz * dz;
+        if (sToken >= 0 && distance >= best)
+            continue;
+        best = distance;
+        sToken = id;
+        sWaypoint = true;
+        sWaypointX = ToF(sprite.mXy.x);
+        sWaypointY = ToF(sprite.mXy.y);
+        sWaypointZ = ToF(sprite.mZpos);
+    }
+    // WIL_TRA creates token 49 at the end of training. A skipped tutorial
+    // or a reload leaves only the 49 permanent pickups. Restore the last
+    // one at its original position only when no other token remains.
+    if (sToken < 0 && DowntownTokens() && collected == 49 && gObject_5C->mUncollectedTokens[49])
+    {
+        gObject_5C->mUncollectedTokenIndex = 49;
+        gObject_5C->NewPhysicsObj(objects::secret_token_266, Fix16(161.5f), Fix16(138.5f), Fix16(2), Ang16(0));
+    }
+}
+
 void Step()
 {
     const Sprite* pSprite = ReadySprite();
@@ -946,7 +1012,16 @@ void Step()
         return;
     }
     const f32 toWaypointX = ToF(pSprite->mXy.x) - sWaypointX, toWaypointY = ToF(pSprite->mXy.y) - sWaypointY;
-    if (sWaypoint && fabsf(toWaypointX) < kWaypointReached && fabsf(toWaypointY) < kWaypointReached)
+    // Check actual pickups, including tokens other than the marked one.
+    if (sTokenNoticeTicks > 0)
+        --sTokenNoticeTicks;
+    const int collected = gGameSession.get_secret_tokens_collected();
+    if (collected > sLastCollected)
+        sTokenNoticeTicks = 75;
+    sLastCollected = collected;
+    if (sTrackingTokens)
+        UpdateTokens(*pSprite);
+    else if (sWaypoint && fabsf(toWaypointX) < kWaypointReached && fabsf(toWaypointY) < kWaypointReached)
     {
         const bool car = gGame_0x40->mLocalPlayer->mPlayerPed->mCar != nullptr;
         const float z = ToF(pSprite->mZpos);
@@ -971,11 +1046,63 @@ void Step()
 }
 #endif
 
+int TokenTotal()
+{
+#if defined(GTA2_PORT_SDL)
+    if (sBuilt && gObject_5C)
+    {
+        const int slots = GTA2_COUNTOF(gObject_5C->mUncollectedTokens);
+        return DowntownTokens() ? slots : std::min<int>(gObject_5C->mUncollectedTokenIndex, slots);
+    }
+#endif
+    return 0;
+}
+
+int TokensCollected()
+{
+    int collected = 0;
+#if defined(GTA2_PORT_SDL)
+    for (int i = 0, n = TokenTotal(); i < n; ++i)
+        if (!gObject_5C->mUncollectedTokens[i])
+            ++collected;
+#endif
+    return collected;
+}
+
+bool TrackingTokens()
+{
+#if defined(GTA2_PORT_SDL)
+    return sTrackingTokens;
+#else
+    return false;
+#endif
+}
+
+bool ToggleTokens()
+{
+#if defined(GTA2_PORT_SDL)
+    if (!sTrackingTokens && TokensCollected() >= TokenTotal())
+        return false;
+    sTrackingTokens = !sTrackingTokens;
+    sToken = -1;
+    sWaypoint = false;
+    sWaypointZ = -1;
+    return true;
+#else
+    return false;
+#endif
+}
+
 void Reset()
 {
 #if defined(GTA2_PORT_SDL)
     // A new level: nothing of the last one's is kept, its gangs' pointers least of all.
     sBuilt = false;
+    sLastCollected = gGameSession.get_secret_tokens_collected();
+    sTokenNoticeTicks = 0;
+    sTrackingTokens = false;
+    sToken = -1;
+    sWaypointZ = -1;
     sPinCountdown = 0;
     sPins.clear();
     sScriptPins.clear();

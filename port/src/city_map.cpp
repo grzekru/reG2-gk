@@ -296,13 +296,7 @@ void BuildKey()
     for (Hud_Arrow& arrow : gHud_2B00->mArrows.mArray)
     {
         const Hud_ArrowTargets& t = arrow.mTargets;
-        const ArrowTrace* traces[2] = {&t.mPrimaryTarget, &t.mSecondaryTarget};
-        bool shown = false;
-        for (const ArrowTrace* pTrace : traces)
-        {
-            shown |= !pTrace->HasNoTarget() && (!t.mGangInfo.mGang || PhoneShown(ToF(pTrace->mAimX), ToF(pTrace->mAimY), true));
-        }
-        if (!shown)
+        if (arrow.HasNeitherTarget())
         {
             continue;
         }
@@ -348,7 +342,7 @@ void BuildKey()
     {
         for (const Pin& pin : sPins)
         {
-            if (pin.mSlot == kind.mSlot && Found(pin))
+            if (pin.mSlot == kind.mSlot)
             {
                 sKey.push_back(KeyRow{kPictureLook, kind.mSlot, 0, kind.mName});
                 break;

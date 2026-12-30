@@ -1,3 +1,5 @@
+#include "missions.hpp"
+#include "minimap.hpp"
 #include "menu.hpp"
 #include "Draw.hpp"
 #include "Frontend.hpp"
@@ -63,6 +65,7 @@ enum Page
     kLoadPage,
     kQuitPage,
     kPlayersPage,
+    kMissionsPage,
     kNumPages,
 };
 
@@ -83,6 +86,9 @@ enum Kind
     kReady,
     kVoteYes,
     kVoteNo,
+    kTokens,
+    kStartMission,
+    kEndReplay,
 };
 
 struct Item
@@ -93,9 +99,12 @@ struct Item
     const wchar_t* mTitle; // its group's title above it, in English, NULL if none
 };
 
-const s32 kMaxItems = 21;
+const s32 kMaxItems = PortMissions::kMaxJobs + 2;
+bool sTokens;
+PortMissions::Job sJobs[PortMissions::kMaxJobs];
+s32 sJobCount;
 const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CONTROLS", L"STATISTICS",
-                                           L"MISSION TRANSCRIPT", L"MAP", L"LOAD GAME", L"LOAD GAME", L"QUIT GAME", L"PLAYERS"};
+                                           L"MISSION TRANSCRIPT", L"MAP", L"LOAD GAME", L"LOAD GAME", L"QUIT GAME", L"PLAYERS", L"MISSIONS"};
 
 // The game's 12 controls; SCORES: held, a network game's scoreboard (compat/src/pad.cpp), its pad input Back; then the
 // radio's, which the pause menu takes (StationKey).
@@ -253,6 +262,10 @@ s32 Items(Page page, Item* pItems)
             {
                 pItems[n++] = Item{kGoTo, kMapPage, false};
             }
+            if (inGame && !sNetwork && PortMissions::Repeating())
+                pItems[n++] = Item{kEndReplay, 0, false};
+            else if (inGame && !sNetwork && (sJobCount || sTokens))
+                pItems[n++] = Item{kGoTo, kMissionsPage, false};
             if (inGame && sStatRows)
             {
                 pItems[n++] = Item{kGoTo, kStatsPage, false};
@@ -291,6 +304,23 @@ s32 Items(Page page, Item* pItems)
                 if (sSaves[i].mMainStage == sTab)
                 {
                     pItems[n++] = Item{kSave, i, false};
+                }
+            }
+            pItems[n++] = Item{kBack, 0, true};
+            break;
+        case kMissionsPage:
+            if (sTokens)
+                pItems[n++] = Item{kTokens, 0, false};
+            for (int completed = 0; completed <= 1; ++completed)
+            {
+                const wchar_t* heading = completed ? L"REPLAY COMPLETED" : L"AVAILABLE";
+                for (int i = 0; i < sJobCount; ++i)
+                {
+                    if (sJobs[i].complete == completed)
+                    {
+                        pItems[n++] = Item{kStartMission, i, false, heading};
+                        heading = NULL;
+                    }
                 }
             }
             pItems[n++] = Item{kBack, 0, true};
@@ -340,6 +370,14 @@ const wchar_t* EnglishName(const Item& item)
             return kControlNames[item.mArg];
         case kDefaultKeys:
             return L"DEFAULT KEYS";
+        case kEndReplay:
+            return L"RETURN TO CAMPAIGN";
+        case kTokens:
+            if (PortMinimap::TokensCollected() == PortMinimap::TokenTotal())
+                return L"ALL GTA2 TOKENS FOUND";
+            return PortMinimap::TrackingTokens() ? L"STOP TOKEN HUNT" : L"COLLECT GTA2 TOKENS";
+        case kStartMission:
+            return L"MISSION";
         case kResume:
             return L"RESUME";
         case kQuit:
@@ -389,6 +427,11 @@ const wchar_t* ItemName(const Item& item)
 {
     static wchar_t sName[kTextLength];
     wchar_t title[kTextLength - 16];
+    if (item.mKind == kStartMission && JobTitle(sJobs[item.mArg].name, sName, kTextLength))
+    {
+        FitText(sName, 360);
+        return sName;
+    }
     const PortSaves::Entry* pSave = item.mKind == kSave ? &sSaves[item.mArg] : NULL;
     if (pSave && pSave->mKind == PortSaves::kRetry && pSave->mCheckpoint == PortSaves::kBeforeJob &&
         JobTitle(pSave->mJob, title, GTA2_COUNTOF(title)))
@@ -1015,6 +1058,16 @@ void ItemValues(const Item& item, wchar_t (*pTexts)[kTextLength])
     {
         RetryRows(pTexts);
     }
+    else if (item.mKind == kTokens)
+    {
+        swprintf(pTexts[0], L"%d/%d", PortMinimap::TokensCollected(), PortMinimap::TokenTotal());
+    }
+    else if (item.mKind == kStartMission)
+    {
+        char key[16];
+        snprintf(key, sizeof(key), "ganga%u", sJobs[item.mArg].name.mGang);
+        GameText(key, pTexts[0], kTextLength);
+    }
     else if (item.mKind == kSave)
     {
         const PortSaves::Entry& save = sSaves[item.mArg];
@@ -1197,7 +1250,7 @@ void GetLayout(Layout* pLayout)
     for (s32 i = 0; i < (saves ? sNumSaves : count); i++)
     {
         const Item item = saves ? Item{kSave, i, false} : pItems[i];
-        if (item.mKind == kSetting || item.mKind == kBinding || item.mKind == kSave || item.mKind == kRadio)
+        if (item.mKind == kSetting || item.mKind == kBinding || item.mKind == kSave || item.mKind == kRadio || item.mKind == kStartMission || item.mKind == kTokens)
         {
             ItemValues(item, texts);
             // As wide as when selected: the red font is wider.
@@ -1561,6 +1614,8 @@ void Open()
 {
     sPage = kMainPage;
     sSelected[kMainPage] = 0;
+    sTokens = port_GameRunning() && PortMinimap::TokenTotal() > 0 && PortMissions::Ready();
+    sJobCount = port_GameRunning() ? PortMissions::List(sJobs) : 0;
     sRetry = PortSaves::kNoCheckpoint;
     sStatRows = 0;
     sTranscript = -1;
@@ -1788,7 +1843,15 @@ Result HandleInput(Input input)
         case kSelect:
             switch (item.mKind)
             {
+                case kTokens:
+                    return PortMinimap::ToggleTokens() ? kClosed : kNothing;
+                case kStartMission:
+                    return PortMissions::Select(sJobs[item.mArg]) ? kClosed : kNothing;
+                case kEndReplay:
+                    return kReturnToCampaign;
                 case kGoTo:
+                    if (item.mArg == kMissionsPage)
+                        sJobCount = PortMissions::List(sJobs);
                     GoTo(static_cast<Page>(item.mArg));
                     return kEntered;
                 case kSetting:

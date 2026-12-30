@@ -84,8 +84,6 @@ struct Pin
     Slot mSlot;
 };
 extern std::vector<Pin> sPins;
-// Shown once the player has explored its place (PortExplored), on both maps; the church always.
-bool Found(const Pin& pin);
 
 // A gang's territory: a gang zone (Gang_14) of its name.
 struct Turf
@@ -107,8 +105,9 @@ struct District
 extern std::vector<District> sDistricts;
 
 // The waypoint set on the MAP, cleared as the player reaches it and with the level.
+extern int sTokenNoticeTicks;
 extern bool sWaypoint;
-extern f32 sWaypointX, sWaypointY;
+extern f32 sWaypointX, sWaypointY, sWaypointZ;
 // A waypoint at (x, y), or none if one was within radius blocks of it.
 void ToggleWaypoint(f32 x, f32 y, f32 radius);
 
@@ -194,8 +193,6 @@ struct Spot
 // The pins, the HUD arrows' targets and the waypoint. The minimap (city false) holds them at its edge, pins from a
 // little past it; the MAP (city true) shows those on it, with its own pins. With pSpots, where they go, undrawn.
 void DrawMarkers(const View& v, f32 playerZ, bool city, std::vector<Spot>* pSpots = NULL);
-// A phone's badge shows off a job, and on the MAP (city) once its place is explored, as the pins.
-bool PhoneShown(f32 x, f32 y, bool city);
 // A job phone the player has too little respect with its gang for yet (Hud_Arrow::CheckVisibility).
 bool PhoneAvailable(const Hud_ArrowTargets& t);
 const f32 kLockedAlpha = 0.4f;

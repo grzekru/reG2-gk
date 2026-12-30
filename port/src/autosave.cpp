@@ -1,4 +1,5 @@
 #include "autosave.hpp"
+#include "missions.hpp"
 #include "frame_loop.hpp"
 #include "Camera.hpp"
 #include "Car.hpp"
@@ -175,6 +176,8 @@ void Start()
 
 void AfterStep()
 {
+    if (PortMissions::Repeating())
+        return;
     if (sShown > 0)
     {
         sShown--;

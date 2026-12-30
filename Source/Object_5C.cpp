@@ -3401,6 +3401,11 @@ Object* Object_5C::CreateObject(s32 object_type, Fix16 xpos, Fix16 ypos, Fix16 z
 {
     if (object_type == objects::secret_token_266)
     {
+#if defined(GTA2_PORT)
+        // The token hunt may already have restored Downtown's tutorial pickup.
+        if (mUncollectedTokenIndex >= GTA2_COUNTOF_S(mUncollectedTokens))
+            return NULL;
+#endif
         if (!mUncollectedTokens[mUncollectedTokenIndex])
         {
             mUncollectedTokenIndex++;

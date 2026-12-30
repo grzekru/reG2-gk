@@ -1,7 +1,7 @@
 # reG2-gk
 
 A fork of [reG2](https://github.com/reG2-project/reG2) developed with **Linux** in mind.
-It adds GPS navigation to GTA2 and fixes a crash when retrying a mission. Built and tested on Linux x86-64.
+This fork adds GPS routes for driving and walking, rooftop jump markers, mission selection and replay, and a token hunt across all three districts. Built and tested on Linux x86-64.
 
 Press **M** to open the city map. Click to set a waypoint, or move the crosshair and press **Enter**.
 Select the waypoint again to clear it. Without a waypoint, GPS follows the first active mission target.
@@ -10,13 +10,23 @@ Select the waypoint again to clear it. Without a waypoint, GPS follows the first
 | :---: | :---: |
 | [![Translucent turquoise arrows on the bridge deck](docs/images/gk/bridge.png)](docs/images/gk/bridge.png) | [![Yellow arrows across the pavement and the matching minimap route](docs/images/gk/footpath.png)](docs/images/gk/footpath.png) |
 | **City map** | **Options → Display** |
-| [![A route through Downtown to a waypoint in the southwest](docs/images/gk/city-map.png)](docs/images/gk/city-map.png) | [![GPS Map and GPS Street switches in the Display menu](docs/images/gk/settings.png)](docs/images/gk/settings.png) |
+| [![A route through Downtown to a waypoint in the southwest](docs/images/gk/city-map.png)](docs/images/gk/city-map.png) | [![GPS Map, GPS Street and GPS Distance switches in the Display menu](docs/images/gk/settings.png)](docs/images/gk/settings.png) |
+| **Token hunt and available missions** | **Completed missions** |
+| [![Token hunt and available phone jobs in Downtown](docs/images/gk/missions.png)](docs/images/gk/missions.png) | [![Completed Downtown jobs grouped by gang](docs/images/gk/replay.png)](docs/images/gk/replay.png) |
+| **Rooftop jumps** | **Route distance and token progress** |
+| [![Double orange arrows mark the takeoff point](docs/images/gk/jump.png)](docs/images/gk/jump.png) | [![GPS distance in the bottom-right corner and a token pickup notice](docs/images/gk/distance.png)](docs/images/gk/distance.png) |
 
 ### What changed
 
+- **Esc → Missions** lets you start a gang phone job from your current location in single player. Choose **Available** jobs to advance the campaign or pick a job under **Replay Completed** to play it again. The game restores your campaign when a replay ends. To leave early, choose **Esc → Return to Campaign**.
+- **Esc → Missions → Collect GTA2 Tokens** tracks the nearest missing token in the current district. The blue arrow and GPS stay on that token until you collect it, then switch to the next one. Choose **Stop Token Hunt** or place a manual waypoint to stop tracking. Each district has 50 tokens. A brief notification shows your district total after every pickup.
+- **City map icons** appear from the start. Press **M** to find active phones, garages, cranes, train stations and save points, even in unexplored areas.
+- **No Respect Required** under **Options → Game → Difficulty** lets you accept gang phone jobs at any respect level in single player. It defaults to off. Gang attitudes, respect scores and mission order still apply.
 - **GPS MAP** draws the route on the minimap and city map. It starts on. Enable **MINIMAP** to see it while playing.
-- **GPS STREET** draws translucent arrows directly on the ground. It starts off. Both switches work independently under **Options → Display**.
+- **GPS STREET** draws translucent arrows directly on the ground. It starts off. All three GPS switches work independently under **Options → Display**.
+- **GPS DISTANCE** shows the remaining route length in small text in the bottom-right corner. It counts map blocks along the route, including turns, jumps and elevation changes. It starts off.
 - **Driving and walking** use different routes. Drivers follow marked traffic directions and prefer roads. Pedestrians can take shortcuts. Turquoise marks roads and yellow marks off-road sections.
+- **Rooftop jumps** appear in orange on walking routes, including diagonal jumps and jumps from ramps. Jump at the front of the double orange arrow. For a gap, take off just before the edge.
 - **Bridges and ramps** use the map's elevation data. A waypoint selects the highest reachable surface at that location. Mission targets use their own elevation. If the destination is inaccessible, GPS guides you to the nearest reachable point.
 - **Route tracking** follows your progress in adjacent lanes. With the same destination and travel mode, GPS recalculates when you stray five blocks from the remaining route.
 - **Mission retry** fixes a pause menu crash that could occur before the first frame after reloading a checkpoint.

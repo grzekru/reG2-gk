@@ -1,3 +1,4 @@
+#include "missions.hpp"
 #include "retry.hpp"
 #include "Draw.hpp"
 #include "Frontend.hpp"
@@ -294,6 +295,7 @@ bool SpotAway(PortSaves::Spot* pSpot)
 
 void Start()
 {
+    PortMissions::StartLevel();
     sRunning = PortSaves::kNoCheckpoint;
     sJobThread = NULL;
     sLastMission = -1;
@@ -318,7 +320,7 @@ void Start()
 void BeforeStart(PortSaves::Checkpoint kind, const SCR_CMD_HEADER* pCmd)
 {
     // The script launches the Downtown tutorial itself before any job is passed: it is no job to retry.
-    if (!Enabled() || !gScriptManager->mMissionFlag || *gScriptManager->mMissionFlag || gScriptManager->IsKillFrenzyActive() ||
+    if (PortMissions::Repeating() || !Enabled() || !gScriptManager->mMissionFlag || *gScriptManager->mMissionFlag || gScriptManager->IsKillFrenzyActive() ||
         (pCmd && pCmd->mType == SCRCMD_LAUNCH_MISSION && !PassedCount(kind)))
     {
         return;
@@ -410,6 +412,13 @@ void AfterStep()
         return;
     }
     Player* pPlayer = gGame_0x40->mLocalPlayer;
+    if (PortMissions::Repeating())
+    {
+        sShown = 0;
+        if (!gScriptManager->IsOnMission() && !JobScriptRunning())
+            PortMissions::ReturnToCampaign();
+        return;
+    }
     if (sShown > 0 && pPlayer && !pPlayer->mWastedOrBusted)
     {
         sShown--;
@@ -441,6 +450,7 @@ void AfterStep()
             ParkFrenzyCars();
         }
     }
+    PortMissions::AfterStep();
     if (sSetupIn > 0 && --sSetupIn == 0 && sRelaunch)
     {
         Relaunch();

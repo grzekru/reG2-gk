@@ -5,6 +5,7 @@
 // the HUD.
 #include "../port/src/autosave.hpp"
 #include "../port/src/retry.hpp"
+#include "../port/src/settings.hpp"
 #include "../port/src/pause_menu.hpp"
 #include "../port/src/day_night.hpp"
 #include "../port/src/frame_loop.hpp"
@@ -753,7 +754,11 @@ bool Hud_Arrow::CheckVisibility()
                     return false;
                 }
                 u8 player_idx = pPlayer->get_idx();
-                if (pThisGang->GetRespectForPlayer(player_idx) < mTargets.mGangInfo.mMinRespect)
+                if (pThisGang->GetRespectForPlayer(player_idx) < mTargets.mGangInfo.mMinRespect
+#if defined(GTA2_PORT)
+                    && !PortSettings::NoJobRespect()
+#endif
+                )
                 {
                     return false;
                 }

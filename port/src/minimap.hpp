@@ -14,6 +14,11 @@ namespace PortMinimap
 // A level has loaded: nothing of the last one's stays, its map is built.
 void Reset();
 
+int TokenTotal();
+int TokensCollected();
+bool TrackingTokens();
+bool ToggleTokens();
+
 // With the HUD, under the briefs and the pause menu.
 void Draw();
 // The minimap drawn this frame with MINIMAP ONLY: the game's arrows are not.

@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <queue>
 #include <vector>
 
@@ -22,6 +23,7 @@ class RoadMap
     static constexpr int width = 256, area = width * width;
     std::vector<Node> nodes;
     std::vector<int> index, path;
+    std::vector<unsigned char> faces;
     int targetX = -1, targetY = -1, targetZ = -1;
     bool driving = false;
 
@@ -121,6 +123,61 @@ class RoadMap
                (from.directions & to.directions);
     }
 
+    // A diagonal crosses the shared corner of four cells. Both side
+    // cells must leave room for the player's collision radius.
+    bool ClearFlight(int cell, int level, unsigned walls) const
+    {
+        const int at = level * area + cell;
+        return !(faces[at] & walls) && index[at] < 0 && index[at - area] < 0;
+    }
+
+    // Char::DoJump travels about 1.25 blocks. From the centre this reaches
+    // a neighbouring tile (including diagonally). A full gap requires a
+    // straight jump from the lip. Use the actual ramp edges, not tile Z.
+    int Landing(const Node& n, int dx, int dy, int span) const
+    {
+        const int x = n.x + dx * span, y = n.y + dy * span;
+        if (x < 0 || x >= width || y < 0 || y >= width)
+            return -1;
+
+        const unsigned forward = (dx < 0 ? 1u : dx > 0 ? 2u : 0u) | (dy < 0 ? 4u : dy > 0 ? 8u : 0u);
+        if (n.walls & forward)
+            return -1;
+        const unsigned back = ((forward & 5u) << 1) | ((forward & 10u) >> 1);
+        const float lip = n.Surface(dx * .5f, dy * .5f);
+        const int level = int(lip);
+        if (level < 1 || level >= 8)
+            return -1;
+        const int cell = y * width + x;
+        if (faces[level * area + cell] & back)
+            return -1;
+        if (dx && dy)
+        {
+            if (!ClearFlight(n.y * width + x, level, (back & 3u) | (forward & 12u)) ||
+                !ClearFlight(y * width + n.x, level, (back & 12u) | (forward & 3u)))
+                return -1;
+        }
+        else if (span == 2 && !ClearFlight(cell - dx - dy * width, level, forward | back))
+            return -1;
+
+        // Test the first surface encountered. Reject a wall at the landing,
+        // an uphill step, or a drop greater than one level. A continuous
+        // shared edge is already handled by walking.
+        for (int z = level; z >= 0 && z >= level - 2; --z)
+        {
+            const int id = index[z * area + cell];
+            if (id < 0)
+                continue;
+            const Node& to = nodes[id];
+            const float entry = to.Surface(-dx * .5f, -dy * .5f);
+            if ((to.walls & back) || entry > lip || lip - entry > 1.f ||
+                to.height > lip || lip - to.height > 1.f || !IsJump(n, to))
+                return -1;
+            return id;
+        }
+        return -1;
+    }
+
     // Dijkstra from the player. Keep the closest reachable point for a pin on water or an isolated roof.
     void Search(int start)
     {
@@ -147,6 +204,29 @@ class RoadMap
                 best = d;
                 if (from == top || (targetZ >= 0 && n.x == targetX && n.y == targetY && n.z + 1 == targetZ))
                     break;
+            }
+            if (!driving)
+            {
+                // Prefer normal walking routes and stairs to precision jumps.
+                const auto tryJump = [&](int dx, int dy, int span) {
+                    const int landing = Landing(n, dx, dy, span);
+                    const int jumpCost = cost[from] + 80 + (span - 1) * 10;
+                    if (landing >= 0 && jumpCost < cost[landing])
+                    {
+                        cost[landing] = jumpCost;
+                        parent[landing] = from;
+                        queue.push({-jumpCost, landing});
+                    }
+                };
+                for (int sign : {-1, 1})
+                {
+                    tryJump(sign, 0, 1);
+                    tryJump(0, sign, 1);
+                    tryJump(sign, 0, 2);
+                    tryJump(0, sign, 2);
+                    tryJump(sign, -1, 1);
+                    tryJump(sign, 1, 1);
+                }
             }
             const int steps[] = {-1, 1, -width, width};
             for (int dir = 0; dir < 4; ++dir)
@@ -189,11 +269,17 @@ class RoadMap
     }
 
   public:
-    // A flat road lies above its supporting walls. Ramps pass through
-    // their own block, where the side faces can obstruct the player.
-    static unsigned SurfaceWalls(bool ramp, unsigned support, unsigned above)
+    // A wall in the supporting block ends at its ceiling. At the high
+    // edge of a ramp the player has already reached that ceiling. Walls
+    // in the block above still block movement, including at the landing.
+    static unsigned SurfaceWalls(unsigned support, unsigned above, float centre, float riseX, float riseY)
     {
-        return above | (ramp ? support : 0u);
+        unsigned walls = above;
+        if (centre - riseX * .5f < 1.f) walls |= support & 1u;
+        if (centre + riseX * .5f < 1.f) walls |= support & 2u;
+        if (centre - riseY * .5f < 1.f) walls |= support & 4u;
+        if (centre + riseY * .5f < 1.f) walls |= support & 8u;
+        return walls;
     }
 
     void Reset()
@@ -201,6 +287,19 @@ class RoadMap
         nodes.clear();
         path.clear();
         index.assign(area * 8, -1);
+        faces.assign(area * 8, 0);
+    }
+
+    void SetFaces(int x, int y, int z, unsigned mask)
+    {
+        faces[z * area + y * width + x] = static_cast<unsigned char>(mask);
+    }
+
+    static bool IsJump(const Node& a, const Node& b)
+    {
+        const int dx = b.x - a.x, dy = b.y - a.y;
+        return dx * dx + dy * dy > 1 ||
+               a.Surface(dx * .5f, dy * .5f) != b.Surface(-dx * .5f, -dy * .5f);
     }
 
     void Add(int x, int y, int z, bool road = true, unsigned walls = 0, unsigned arrows = 0,
@@ -236,6 +335,33 @@ class RoadMap
         driving = car;
         Search(start);
         return path;
+    }
+
+    // Distance along the remaining polyline. FollowRoute can retain one
+    // preceding arrow. Project onto its segment to avoid counting it twice.
+    float Remaining(float x, float y, float z) const
+    {
+        if (path.empty())
+            return 0;
+        const Node& first = At(path.front());
+        const float px = x - first.x - .5f, py = y - first.y - .5f, pz = z - first.height;
+        if (path.size() == 1)
+            return std::sqrt(px * px + py * py + pz * pz);
+        float distance = 0;
+        for (size_t i = 1; i < path.size(); ++i)
+        {
+            const Node& a = At(path[i - 1]);
+            const Node& b = At(path[i]);
+            const float dx = b.x - a.x, dy = b.y - a.y, dz = b.height - a.height;
+            const float length = std::sqrt(dx * dx + dy * dy + dz * dz);
+            distance += length;
+            if (i == 1)
+            {
+                const float along = (px * dx + py * dy + pz * dz) / length;
+                distance -= std::min(length, std::max(0.f, along));
+            }
+        }
+        return distance;
     }
 
     const Node& At(int id) const { return nodes[id]; }

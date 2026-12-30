@@ -58,7 +58,7 @@ const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
                             kUpdateCheck,
 #endif
                             kSavesGroup, kAutosave,
-                            kDifficultyGroup, kRetry, kKfRespawn, kInfiniteLives,
+                            kDifficultyGroup, kRetry, kKfRespawn, kInfiniteLives, kNoJobRespect,
                             kTimeOfDayGroup, kLighting,
 #if defined(GTA2_PORT_SDL)
                             kDayLength, kStartTime, kClock,
@@ -73,16 +73,16 @@ const Id kGraphicsSettings[] = {kPreset,
 // there is no OpenAL for 3D sound.
 #if defined(__EMSCRIPTEN__)
 const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea,
-                               kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps};
+                               kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps, kGpsDistance};
 #elif defined(__ANDROID__)
 // Android: always full screen at the display's mode, and no OpenAL for 3D sound.
 const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera,
-                               kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps,
+                               kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps, kGpsDistance,
                                kTouchGroup, kTouchControls, kTouchSize, kTouchOpacity};
 #else
 const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectRatio, kVsync, kFrameLimit, kShowFps,
                                kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin,
-                               kMinimapOnly, kGps, kStreetGps};
+                               kMinimapOnly, kGps, kStreetGps, kGpsDistance};
 #endif
 #else
 const Id kGraphicsSettings[] = {kHeadlights, kLightEffects};
@@ -103,7 +103,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET", L"NO RESPECT REQUIRED", L"GPS DISTANCE"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -714,6 +714,10 @@ const char* ScreenName(Id id)
             return "port_gun_effects";
         case kBloodEffects:
             return "port_blood_effects";
+        case kNoJobRespect:
+            return "port_no_job_respect";
+        case kGpsDistance:
+            return "port_gps_distance";
         case kStreetGps:
             return "port_gps_street";
         case kGps:
@@ -1459,6 +1463,16 @@ bool Autosave()
     return Screen(kAutosave) != 0;
 }
 
+bool NoJobRespect()
+{
+    return !IsNetworkGame() && !PortSaves::Replaying() && Screen(kNoJobRespect) != 0;
+}
+
+bool GpsDistance()
+{
+    return Screen(kGpsDistance) != 0;
+}
+
 bool StreetGps()
 {
     return Screen(kStreetGps) != 0;
@@ -1562,6 +1576,10 @@ const wchar_t* Help(Id id)
             return L"SPENT CASINGS, AND SMOKE FROM A GUN AFTER A LONG BURST";
         case kBloodEffects:
             return L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND";
+        case kNoJobRespect:
+            return L"ACCEPT PHONE JOBS AT ANY GANG RESPECT LEVEL IN SINGLE PLAYER";
+        case kGpsDistance:
+            return L"SHOW THE REMAINING ROUTE LENGTH IN MAP BLOCKS";
         case kStreetGps:
             return L"SHOW ROUTE ARROWS ON THE STREET AND FOOTPATHS";
         case kGps:
@@ -2040,6 +2058,8 @@ void Change(Id id, s32 delta)
         case kFireEffects:
         case kGunEffects:
         case kBloodEffects:
+        case kNoJobRespect:
+        case kGpsDistance:
         case kStreetGps:
         case kGps:
         case kMinimap:

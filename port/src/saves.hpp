@@ -55,6 +55,7 @@ struct Header
 
 // An attract demo or a recorded input replay plays: no save, autosave, checkpoint or retry.
 bool Replaying();
+bool SaveReturnPoint(const char_type* name);
 
 // The file is a whole save (sizes, header, map changes) whose saved counters are those of its level's script. What
 // follows is the port's part, which ReadExtra alone checks: a damaged one never costs the save.

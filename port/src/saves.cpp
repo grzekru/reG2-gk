@@ -1,3 +1,4 @@
+#include "missions.hpp"
 #include "saves.hpp"
 #include "Car.hpp"
 #include "Char_Pool.hpp"
@@ -203,6 +204,7 @@ enum Writing
 {
     kWritingChurchSave,
     kWritingAutosave,
+    kWritingReturnPoint,
     kWritingCheckpoint,
 };
 Writing sWriting;
@@ -431,6 +433,8 @@ void AfterSave(const char_type* pFileName);
 
 bool Write(const char_type* pFileName, const Part* pParts, s32 count)
 {
+    if (PortMissions::Repeating())
+        return false;
     char_type temp[260];
     TempName(pFileName, temp, sizeof(temp));
     FILE* pFile = fopen(temp, "wb");
@@ -656,6 +660,15 @@ void GetSpot(Spot* pSpot)
         pSpot->mZ = pPed->get_cam_z();
         pSpot->mRotation = pPed->GetRotation();
     }
+}
+
+bool SaveReturnPoint(const char_type* name)
+{
+    sWriting = kWritingReturnPoint;
+    sWritten = false;
+    gScriptManager->SaveGame(name);
+    sWriting = kWritingChurchSave;
+    return sWritten && IsValid(name);
 }
 
 bool Autosave(const Spot* pSpot)

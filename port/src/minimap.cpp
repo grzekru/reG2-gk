@@ -8,6 +8,7 @@
 #if defined(GTA2_PORT_SDL)
 #include "Camera.hpp"
 #include "Draw.hpp"
+#include "Frontend.hpp"
 #include "Game.hpp"
 #include "Gang.hpp"
 #include "Ped.hpp"
@@ -475,15 +476,10 @@ void DrawPhone(const View& v, s32 arrowColour, f32 x, f32 y, f32 alpha)
     DrawIcon(v, slot, x, y, Rgba(1, 1, 1, alpha));
 }
 
-bool PhoneShown(f32 x, f32 y, bool city)
-{
-    return !(gScriptManager && gScriptManager->IsOnMission()) && (!city || PortExplored::IsExplored(x, y));
-}
-
 bool PhoneAvailable(const Hud_ArrowTargets& t)
 {
     const Player* pPlayer = gGame_0x40 ? gGame_0x40->mLocalPlayer : NULL;
-    return !pPlayer || !t.mGangInfo.mGang || t.mGangInfo.mGang->GetRespectForPlayer(pPlayer->get_idx()) >= t.mGangInfo.mMinRespect;
+    return PortSettings::NoJobRespect() || !pPlayer || !t.mGangInfo.mGang || t.mGangInfo.mGang->GetRespectForPlayer(pPlayer->get_idx()) >= t.mGangInfo.mMinRespect;
 }
 
 u32 TargetColour(f32 alpha)
@@ -502,7 +498,7 @@ static bool Spotted(std::vector<Spot>* pSpots, const View& v, f32 x, f32 y)
     return pSpots != NULL;
 }
 
-// The HUD's arrows: a job's targets and, off a job, the phones (PhoneShown); city: the MAP's, wherever they are.
+// The HUD's arrows: show all active phones on the city map. During a job the minimap focuses on its targets.
 static void DrawTargets(const View& v, f32 playerZ, bool city, std::vector<Spot>* pSpots)
 {
     for (Hud_Arrow& arrow : gHud_2B00->mArrows.mArray)
@@ -524,7 +520,8 @@ static void DrawTargets(const View& v, f32 playerZ, bool city, std::vector<Spot>
             if (t.mGangInfo.mGang)
             {
                 // A phone on the minimap where its arrow shows or within twice the map's size; on the MAP where it is.
-                if (!PhoneShown(wx, wy, city) || !ToScreen(v, wx, wy, 3.0f * v.mUi, city ? 1.0f : 2.0f, &x, &y, &out) ||
+                if ((!city && gScriptManager && gScriptManager->IsOnMission()) ||
+                    !ToScreen(v, wx, wy, 3.0f * v.mUi, city ? 1.0f : 2.0f, &x, &y, &out) ||
                     (out > 1.0f && !arrow.IsVisible()))
                 {
                     continue;
@@ -568,7 +565,7 @@ static const std::vector<int>* CurrentRoute()
     if (!player)
         return nullptr;
 
-    f32 tx = sWaypointX, ty = sWaypointY, tz = -1;
+    f32 tx = sWaypointX, ty = sWaypointY, tz = sWaypointZ;
     if (!sWaypoint)
     {
         const ArrowTrace* target = nullptr;
@@ -591,6 +588,30 @@ static const std::vector<int>* CurrentRoute()
     return &sRoads.Route(ToF(player->mXy.x), ToF(player->mXy.y), ToF(player->mZpos), tx, ty, tz, car);
 }
 
+static void DrawRouteInfo(const Sprite& player)
+{
+    wchar_t text[64];
+    if (sTokenNoticeTicks > 0 && TokenTotal() > 0)
+    {
+        PortSettings::Format(text, GTA2_COUNTOF(text), L"TOKEN COLLECTED %d/%d", TokensCollected(), TokenTotal());
+        DrawStringScaled(text, Fix16(320 - Frontend::GetMaxTextWidth(text, gDebugFont) / 2), Fix16(101), gDebugFont);
+    }
+    if (!PortSettings::GpsDistance())
+        return;
+    const auto* route = CurrentRoute();
+    if (!route || route->empty())
+        return;
+    const float distance = sRoads.Remaining(ToF(player.mXy.x), ToF(player.mXy.y), ToF(player.mZpos));
+    const int blocks = static_cast<int>(ceilf(distance));
+    PortSettings::Format(text, GTA2_COUNTOF(text), blocks == 1 ? L"GPS 1 BLOCK" : L"GPS %d BLOCKS", blocks);
+    const Fix16 hud = gViewCamera->mUiScale;
+    const Fix16 scale = hud * Fix16(.75f);
+    const Fix16 right = UI_X(Fix16(640)) - Fix16(8) * hud;
+    const Fix16 top = UI_Y(Fix16(480)) - Fix16(20) * hud;
+    DrawString(text, right - Fix16(Frontend::GetMaxTextWidth(text, gDebugFont)) * scale, top,
+               gDebugFont, scale, palette_types_enum::sprites_2, 0, 0, 0);
+}
+
 static u32 RouteColour(bool road, f32 alpha)
 {
     return road ? Rgba(.1f, 1, .9f, alpha) : Rgba(1, .78f, .15f, alpha);
@@ -604,11 +625,20 @@ static void DrawStreetRoute()
         return;
     // Cull by camera bounds, not by distance along the path. Long bends and
     // adjacent lanes can put visible arrows far beyond the start of the route.
-    for (size_t i = 1; i + 1 < path->size(); ++i)
+    for (size_t i = 0; i + 1 < path->size(); ++i)
     {
         const auto& n = sRoads.At((*path)[i]);
         const auto& next = sRoads.At((*path)[i + 1]);
-        const f32 x = n.x + .5f, y = n.y + .5f;
+        const bool jump = RoadMap::IsJump(n, next);
+        if (!i && !jump)
+            continue;
+        const int stepX = next.x - n.x, stepY = next.y - n.y;
+        const f32 length = sqrtf(float(stepX * stepX + stepY * stepY));
+        const f32 dx = stepX / length, dy = stepY / length;
+        // A gap needs a late takeoff. Place the front chevron by the lip.
+        const bool gap = length > 1.5f;
+        const f32 offset = jump && gap ? .34f : 0;
+        const f32 x = n.x + .5f + dx * offset, y = n.y + .5f + dy * offset;
         f32 sx, sy, edge, unused;
         PortView::GroundToScreen(x, y, n.height, &sx, &sy);
         PortView::GroundToScreen(x + .5f, y, n.height, &edge, &unused);
@@ -616,19 +646,20 @@ static void DrawStreetRoute()
         if (sx < -margin || sy < -margin || sx > gViewCamera->mScreenPxWidth + margin ||
             sy > gViewCamera->mScreenPxHeight + margin)
             continue;
-        const f32 dx = next.x - n.x, dy = next.y - n.y;
-        for (int layer = 0; layer < 2; ++layer)
+        for (int layer = 0; layer < (jump ? 4 : 2); ++layer)
         {
-            const f32 k = layer ? .18f : .23f;
-            const u32 colour = layer ? RouteColour(n.road, .44f) : Rgba(0, .05f, .1f, .11f);
+            const bool fill = layer % 2;
+            const f32 k = jump ? (fill ? .14f : .17f) : (fill ? .18f : .23f);
+            const f32 shift = layer >= 2 ? -.32f : 0.f;
+            const u32 colour = fill ? (jump ? Rgba(1, .32f, .04f, .76f) : RouteColour(n.road, .44f)) : Rgba(0, .05f, .1f, .11f);
             const u32 colours[6] = {colour, colour, colour, colour, colour, colour};
             const f32 shape[6][2] = {{1, 0}, {-1, -1}, {-.35f, 0}, {1, 0}, {-.35f, 0}, {-1, 1}};
             f32 vertices[24] = {};
             for (int j = 0; j < 6; ++j)
             {
-                const f32 a = shape[j][0] * k, b = shape[j][1] * k;
+                const f32 a = shape[j][0] * k + shift, b = shape[j][1] * k;
                 const f32 ox = a * dx - b * dy, oy = a * dy + b * dx;
-                PortView::GroundToScreen(x + ox, y + oy, n.Surface(ox, oy),
+                PortView::GroundToScreen(x + ox, y + oy, n.Surface(ox + dx * offset, oy + dy * offset),
                                          &vertices[4 * j], &vertices[4 * j + 1]);
             }
             port_DrawMinimap(-1, 0, 0, NULL, 0, vertices, colours, 6);
@@ -644,11 +675,12 @@ static void DrawRoute(const View& v)
     const f32 radius = fmaxf(1.0f, 1.4f * v.mUi);
     f32 lastX = 0, lastY = 0;
     bool visible = false;
-    for (int id : *path)
+    for (size_t i = 0; i < path->size(); ++i)
     {
-        const auto& n = sRoads.At(id);
+        const auto& n = sRoads.At((*path)[i]);
+        const bool jump = i && RoadMap::IsJump(sRoads.At((*path)[i - 1]), n);
         const f32 wx = n.x + .5f, wy = n.y + .5f;
-        const u32 colour = RouteColour(n.road, v.mAlpha);
+        const u32 colour = jump ? Rgba(1, .32f, .04f, v.mAlpha) : RouteColour(n.road, v.mAlpha);
         f32 x, y, out;
         if (!ToScreen(v, wx, wy, radius * 2, 1.0f, &x, &y, &out))
         {
@@ -660,8 +692,21 @@ static void DrawRoute(const View& v)
             lastX = x;
             lastY = y;
         }
-        DrawRect(fminf(lastX, x) - radius, fminf(lastY, y) - radius,
-                 fmaxf(lastX, x) + radius, fmaxf(lastY, y) + radius, colour);
+        if (jump && x != lastX && y != lastY)
+        {
+            // A bounding rectangle would fill the entire corner on the city map.
+            const f32 scale = radius / hypotf(x - lastX, y - lastY);
+            const f32 ox = (lastY - y) * scale, oy = (x - lastX) * scale;
+            const f32 xyuv[] = {lastX + ox, lastY + oy, 0, 0, lastX - ox, lastY - oy, 0, 0, x + ox, y + oy, 0, 0,
+                                x + ox, y + oy, 0, 0, lastX - ox, lastY - oy, 0, 0, x - ox, y - oy, 0, 0};
+            const u32 colours[6] = {colour, colour, colour, colour, colour, colour};
+            port_DrawMinimap(-1, 0, 0, NULL, 0, xyuv, colours, 6);
+        }
+        else
+        {
+            DrawRect(fminf(lastX, x) - radius, fminf(lastY, y) - radius,
+                     fmaxf(lastX, x) + radius, fmaxf(lastY, y) + radius, colour);
+        }
         visible = true;
         lastX = x;
         lastY = y;
@@ -677,7 +722,7 @@ void DrawMarkers(const View& v, f32 playerZ, bool city, std::vector<Spot>* pSpot
     for (const Pin& pin : sPins)
     {
         // As GTA3's radar: a place a little past the minimap's edge already shows there, fading, before it comes into view.
-        if (Found(pin) && ToScreen(v, pin.mX, pin.mY, inset, city ? 1.0f : kPinLeadOut, &x, &y, &out) &&
+        if (ToScreen(v, pin.mX, pin.mY, inset, city ? 1.0f : kPinLeadOut, &x, &y, &out) &&
             !Spotted(pSpots, v, x, y))
         {
             DrawIcon(v, pin.mSlot, x, y, Rgba(1, 1, 1, EdgeAlpha(out) * v.mAlpha));
@@ -730,8 +775,12 @@ void Draw()
     {
         return;
     }
-    if (PortSettings::StreetGps() && gViewCamera && ReadySprite())
-        DrawStreetRoute();
+    if (const Sprite* player = gViewCamera ? ReadySprite() : nullptr)
+    {
+        if (PortSettings::StreetGps())
+            DrawStreetRoute();
+        DrawRouteInfo(*player);
+    }
     // A HUD screen of its own gives it a place, there whatever MINIMAP says.
     f32 place[4];
     const bool placed = PortHudScreen::Place(PortHudScreen::kMinimap, place);
@@ -849,10 +898,10 @@ void Update()
         // The game's job arrow (user sprite 0) in the waypoint's colour (PortArrowDecode).
         arrow.mTargets.mArrowSprtIdx = PortArrowIndex(PortPlayerLook{0, 0, kPortArrowPalette, 0});
     }
-    // At the player's height: the waypoint is a place on the map, not a level.
+    // A manual pin has no height. A token can be on a roof or below a bridge.
     Fix16 x, y, z;
     pPlayer->get_pos(&x, &y, &z);
-    arrow.SetArrowAim(Fix16(sWaypointX), Fix16(sWaypointY), z);
+    arrow.SetArrowAim(Fix16(sWaypointX), Fix16(sWaypointY), sWaypointZ >= 0 ? Fix16(sWaypointZ) : z);
     arrow.Service();
 #endif
 }

@@ -1,3 +1,4 @@
+#include "missions.hpp"
 #include "pause_menu.hpp"
 #include "autosave.hpp"
 #include "retry.hpp"
@@ -270,7 +271,7 @@ void Close()
 
 bool Closes(PortMenu::Result result)
 {
-    return result == PortMenu::kClosed || result == PortMenu::kQuitGame || result == PortMenu::kRetryCheckpoint ||
+    return result == PortMenu::kReturnToCampaign || result == PortMenu::kClosed || result == PortMenu::kQuitGame || result == PortMenu::kRetryCheckpoint ||
         result == PortMenu::kLoadSave || result == PortMenu::kSaveAndQuitGame;
 }
 
@@ -304,6 +305,8 @@ void Apply(PortMenu::Result result)
     {
         gGame_0x40->ExitGameNoBonus(1, GameExitType::PlayerQuit_2);
     }
+    if (result == PortMenu::kReturnToCampaign)
+        PortMissions::ReturnToCampaign();
     if (result == PortMenu::kRetryCheckpoint)
     {
         PortRetry::Retry();
@@ -462,7 +465,7 @@ bool HandleKey(s32 action, Player* pPlayer)
         }
         OpenSounds();
         PortMenu::Open();
-        if (PortSettings::Retry())
+        if (!PortMissions::Repeating() && PortSettings::Retry())
         {
             s32 money;
             long long time;
@@ -483,7 +486,7 @@ bool HandleKey(s32 action, Player* pPlayer)
         f32 room;
         PortMenu::OnTranscript(&top, &room);
         PortMenu::OfferTranscript(Transcript(top, room));
-        if (!PortSaves::Replaying() && !IsNetworkGame() && !gGameSession.IsBonusStage())
+        if (!PortMissions::Repeating() && !PortSaves::Replaying() && !IsNetworkGame() && !gGameSession.IsBonusStage())
         {
             PortSaves::Entry saves[PortSaves::kMaxSaves];
             bool cities[PortSaves::kNumCities];

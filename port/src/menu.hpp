@@ -32,6 +32,7 @@ enum Result
     kQuitGame,
     kLoadSave,
     kRetryCheckpoint,
+    kReturnToCampaign,
     kSaveAndQuitGame,
     kPreviousStation,
     kNextStation,

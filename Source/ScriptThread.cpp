@@ -59,6 +59,7 @@
 // Port: RETRY JOBS, the autosave at the area's end and the autosave's spawn.
 #include "../port/src/autosave.hpp"
 #include "../port/src/retry.hpp"
+#include "../port/src/settings.hpp"
 #include "../port/src/saves.hpp"
 #include "../port/src/net_hooks.hpp" // a network client's level start (gPortScriptCommandRuns)
 #endif
@@ -4910,7 +4911,11 @@ void ScriptThread::Handle_PHONE_TEMPLATE()
     {
         // If enough respect.
         if ((player_idx1 = gGame_0x40->mLocalPlayer->get_idx(),
-             pGang->GetRespectForPlayer(player_idx1) / 20 >= pCmd->mRespect))
+             pGang->GetRespectForPlayer(player_idx1) / 20 >= pCmd->mRespect
+#if defined(GTA2_PORT)
+             || PortSettings::NoJobRespect()
+#endif
+            ))
         {
             gScriptManager->mDeathArrestFlag = false;
             str_table_entry* mission2_str_table = gScriptManager->FindStringById(pCmd->mMission2);
@@ -4935,7 +4940,11 @@ void ScriptThread::Handle_PHONE_TEMPLATE()
     {
         // If enough respect.
         if ((player_idx2 = gGame_0x40->mLocalPlayer->get_idx(),
-             pGang->GetRespectForPlayer(player_idx2) / 20 >= pCmd->mRespect))
+             pGang->GetRespectForPlayer(player_idx2) / 20 >= pCmd->mRespect
+#if defined(GTA2_PORT)
+             || PortSettings::NoJobRespect()
+#endif
+            ))
         {
             gScriptManager->mDeathArrestFlag = false;
             str_table_entry* mission2_str_table = gScriptManager->FindStringById(pCmd->mMission2);
@@ -5006,7 +5015,11 @@ void ScriptThread::Handle_PHONE_TEMPLATE()
 
     // Start mission 1 if enough respect.
     if ((player_idx3 = gGame_0x40->mLocalPlayer->get_idx(),
-         pGang->GetRespectForPlayer(player_idx3) / 20 >= pCmd->mRespect))
+         pGang->GetRespectForPlayer(player_idx3) / 20 >= pCmd->mRespect
+#if defined(GTA2_PORT)
+             || PortSettings::NoJobRespect()
+#endif
+            ))
     {
         gScriptManager->mDeathArrestFlag = false;
         str_table_entry* mission1_str_table = gScriptManager->FindStringById(pCmd->mMission1);
@@ -6007,7 +6020,11 @@ void ScriptThread::Handle_DO_EASY_PHONE() //  EASY_PHONE_TEMPLATE
     s8 player_idx1;
     //  Check if the player has respect enough to launch the mission
     if ((player_idx1 = gGame_0x40->mLocalPlayer->get_idx(),
-         pGang->GetRespectForPlayer(player_idx1) / 20 >= pCmd->mRespect))
+         pGang->GetRespectForPlayer(player_idx1) / 20 >= pCmd->mRespect
+#if defined(GTA2_PORT)
+             || PortSettings::NoJobRespect()
+#endif
+            ))
     {
         str_table_entry* mission1_str_table = gScriptManager->FindStringById(pCmd->mMission1);
         char_type* mission1_name = mission1_str_table->get_name();
