@@ -1,3 +1,55 @@
+# reG2-gk
+
+A fork of [reG2](https://github.com/reG2-project/reG2) developed with **Linux** in mind.
+It adds GPS navigation to GTA2 and fixes a crash when retrying a mission. Built and tested on Linux x86-64.
+
+Press **M** to open the city map. Click to set a waypoint, or move the crosshair and press **Enter**.
+Select the waypoint again to clear it. Without a waypoint, GPS follows the first active mission target.
+
+| Across the Funabashi bridge | On foot in Downtown |
+| :---: | :---: |
+| [![Translucent turquoise arrows on the bridge deck](docs/images/gk/bridge.png)](docs/images/gk/bridge.png) | [![Yellow arrows across the pavement and the matching minimap route](docs/images/gk/footpath.png)](docs/images/gk/footpath.png) |
+| **City map** | **Options → Display** |
+| [![A route through Downtown to a waypoint in the southwest](docs/images/gk/city-map.png)](docs/images/gk/city-map.png) | [![GPS Map and GPS Street switches in the Display menu](docs/images/gk/settings.png)](docs/images/gk/settings.png) |
+
+### What changed
+
+- **GPS MAP** draws the route on the minimap and city map. It starts on. Enable **MINIMAP** to see it while playing.
+- **GPS STREET** draws translucent arrows directly on the ground. It starts off. Both switches work independently under **Options → Display**.
+- **Driving and walking** use different routes. Drivers follow marked traffic directions and prefer roads. Pedestrians can take shortcuts. Turquoise marks roads and yellow marks off-road sections.
+- **Bridges and ramps** use the map's elevation data. A waypoint selects the highest reachable surface at that location. Mission targets use their own elevation. If the destination is inaccessible, GPS guides you to the nearest reachable point.
+- **Route tracking** follows your progress in adjacent lanes. With the same destination and travel mode, GPS recalculates when you stray five blocks from the remaining route.
+- **Mission retry** fixes a pause menu crash that could occur before the first frame after reloading a checkpoint.
+
+### Build and run on Linux x86-64
+
+Use your own GTA2 PC game data. The download links in the original README below point to upstream builds.
+To play with these changes, build this fork with Clang, LLD, CMake, Ninja, SDL 3.4, OpenGL headers, libarchive and unshield.
+See the [port build notes](port/README.md#linux) for dependency details.
+
+```sh
+git clone https://github.com/grzekru/reG2-gk.git
+cd reG2-gk
+cmake -S port -B build_linux -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/port/toolchain-linux64-clang.cmake" \
+  -DCMAKE_BUILD_TYPE=Release -DGTA2_UPDATE_CHECK=OFF
+cmake --build build_linux --target gta2
+GTA2_DIR="/path/to/GTA2" ./Graj-GPS.sh
+```
+
+Set `GTA2_DIR` to the folder containing `data/`. The launcher defaults to `~/Downloads/gta2-linux`.
+Run the [routing tests](port/tests/gps.cpp) separately with a C++17 compiler.
+
+```sh
+c++ -std=c++17 port/tests/gps.cpp -o build_linux/test-gps
+./build_linux/test-gps
+```
+
+Based on [reG2 0.10.1](https://github.com/reG2-project/reG2/commit/486d1a4e873ebf49690ac65ba759cf874f39b658).
+The original project documentation follows.
+
+---
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/reg2_logo_black.svg">
