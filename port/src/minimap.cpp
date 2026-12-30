@@ -2,6 +2,8 @@
 // both maps share.
 #include "minimap.hpp"
 #include "minimap_internal.hpp"
+#include "gps.hpp"
+#include "view.hpp"
 #include "Hud.hpp"
 #if defined(GTA2_PORT_SDL)
 #include "Camera.hpp"
@@ -558,8 +560,118 @@ static void DrawTargets(const View& v, f32 playerZ, bool city, std::vector<Spot>
     }
 }
 
+extern RoadMap sRoads;
+
+static const std::vector<int>* CurrentRoute()
+{
+    const Sprite* player = PlayerSprite();
+    if (!player)
+        return nullptr;
+
+    f32 tx = sWaypointX, ty = sWaypointY, tz = -1;
+    if (!sWaypoint)
+    {
+        const ArrowTrace* target = nullptr;
+        for (Hud_Arrow& arrow : gHud_2B00->mArrows.mArray)
+        {
+            if (arrow.HasNeitherTarget() || arrow.mTargets.mGangInfo.mGang)
+                continue;
+            const Hud_ArrowTargets& t = arrow.mTargets;
+            target = t.mPrimaryTarget.HasNoTarget() ? &t.mSecondaryTarget : &t.mPrimaryTarget;
+            break;
+        }
+        if (!target)
+            return nullptr;
+        tx = ToF(target->mAimX);
+        ty = ToF(target->mAimY);
+        tz = ToF(target->mAimZ);
+    }
+
+    const bool car = gGame_0x40->mLocalPlayer->mPlayerPed->mCar != nullptr;
+    return &sRoads.Route(ToF(player->mXy.x), ToF(player->mXy.y), ToF(player->mZpos), tx, ty, tz, car);
+}
+
+static u32 RouteColour(bool road, f32 alpha)
+{
+    return road ? Rgba(.1f, 1, .9f, alpha) : Rgba(1, .78f, .15f, alpha);
+}
+
+// Project each arrow onto the same ground plane as the corresponding block.
+static void DrawStreetRoute()
+{
+    const auto* path = CurrentRoute();
+    if (!path)
+        return;
+    // Cull by camera bounds, not by distance along the path. Long bends and
+    // adjacent lanes can put visible arrows far beyond the start of the route.
+    for (size_t i = 1; i + 1 < path->size(); ++i)
+    {
+        const auto& n = sRoads.At((*path)[i]);
+        const auto& next = sRoads.At((*path)[i + 1]);
+        const f32 x = n.x + .5f, y = n.y + .5f;
+        f32 sx, sy, edge, unused;
+        PortView::GroundToScreen(x, y, n.height, &sx, &sy);
+        PortView::GroundToScreen(x + .5f, y, n.height, &edge, &unused);
+        const f32 margin = fabsf(edge - sx);
+        if (sx < -margin || sy < -margin || sx > gViewCamera->mScreenPxWidth + margin ||
+            sy > gViewCamera->mScreenPxHeight + margin)
+            continue;
+        const f32 dx = next.x - n.x, dy = next.y - n.y;
+        for (int layer = 0; layer < 2; ++layer)
+        {
+            const f32 k = layer ? .18f : .23f;
+            const u32 colour = layer ? RouteColour(n.road, .44f) : Rgba(0, .05f, .1f, .11f);
+            const u32 colours[6] = {colour, colour, colour, colour, colour, colour};
+            const f32 shape[6][2] = {{1, 0}, {-1, -1}, {-.35f, 0}, {1, 0}, {-.35f, 0}, {-1, 1}};
+            f32 vertices[24] = {};
+            for (int j = 0; j < 6; ++j)
+            {
+                const f32 a = shape[j][0] * k, b = shape[j][1] * k;
+                const f32 ox = a * dx - b * dy, oy = a * dy + b * dx;
+                PortView::GroundToScreen(x + ox, y + oy, n.Surface(ox, oy),
+                                         &vertices[4 * j], &vertices[4 * j + 1]);
+            }
+            port_DrawMinimap(-1, 0, 0, NULL, 0, vertices, colours, 6);
+        }
+    }
+}
+
+static void DrawRoute(const View& v)
+{
+    const auto* path = CurrentRoute();
+    if (!path)
+        return;
+    const f32 radius = fmaxf(1.0f, 1.4f * v.mUi);
+    f32 lastX = 0, lastY = 0;
+    bool visible = false;
+    for (int id : *path)
+    {
+        const auto& n = sRoads.At(id);
+        const f32 wx = n.x + .5f, wy = n.y + .5f;
+        const u32 colour = RouteColour(n.road, v.mAlpha);
+        f32 x, y, out;
+        if (!ToScreen(v, wx, wy, radius * 2, 1.0f, &x, &y, &out))
+        {
+            visible = false;
+            continue;
+        }
+        if (!visible)
+        {
+            lastX = x;
+            lastY = y;
+        }
+        DrawRect(fminf(lastX, x) - radius, fminf(lastY, y) - radius,
+                 fmaxf(lastX, x) + radius, fmaxf(lastY, y) + radius, colour);
+        visible = true;
+        lastX = x;
+        lastY = y;
+    }
+}
+
 void DrawMarkers(const View& v, f32 playerZ, bool city, std::vector<Spot>* pSpots)
 {
+    if ((!city || pSpots) && PortSettings::Gps())
+        DrawRoute(v);
     const f32 inset = city ? 0.0f : 4.0f * v.mUi;
     f32 x, y, out;
     for (const Pin& pin : sPins)
@@ -618,6 +730,8 @@ void Draw()
     {
         return;
     }
+    if (PortSettings::StreetGps() && gViewCamera && ReadySprite())
+        DrawStreetRoute();
     // A HUD screen of its own gives it a place, there whatever MINIMAP says.
     f32 place[4];
     const bool placed = PortHudScreen::Place(PortHudScreen::kMinimap, place);

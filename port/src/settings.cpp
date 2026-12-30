@@ -73,16 +73,16 @@ const Id kGraphicsSettings[] = {kPreset,
 // there is no OpenAL for 3D sound.
 #if defined(__EMSCRIPTEN__)
 const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea,
-                               kMinimap, kMinimapSkin, kMinimapOnly};
+                               kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps};
 #elif defined(__ANDROID__)
 // Android: always full screen at the display's mode, and no OpenAL for 3D sound.
 const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera,
-                               kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly,
+                               kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps,
                                kTouchGroup, kTouchControls, kTouchSize, kTouchOpacity};
 #else
 const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectRatio, kVsync, kFrameLimit, kShowFps,
                                kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin,
-                               kMinimapOnly};
+                               kMinimapOnly, kGps, kStreetGps};
 #endif
 #else
 const Id kGraphicsSettings[] = {kHeadlights, kLightEffects};
@@ -103,7 +103,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -714,6 +714,10 @@ const char* ScreenName(Id id)
             return "port_gun_effects";
         case kBloodEffects:
             return "port_blood_effects";
+        case kStreetGps:
+            return "port_gps_street";
+        case kGps:
+            return "port_gps";
         case kMinimap:
             return "port_minimap";
         case kMinimapOnly:
@@ -779,7 +783,7 @@ s32 ScreenDefault(Id id)
     {
         return 1;
     }
-    return id == kLighting || id == kExplodingScores || id == kVsync || id == kClock || id == kAimCamera || id == kStrafeAnimation || id == kCrosshair || id == kBlood || id == kUpdateCheck ? 1 : 0;
+    return id == kGps || id == kLighting || id == kExplodingScores || id == kVsync || id == kClock || id == kAimCamera || id == kStrafeAnimation || id == kCrosshair || id == kBlood || id == kUpdateCheck ? 1 : 0;
 }
 
 s32 Screen(Id id)
@@ -1455,6 +1459,16 @@ bool Autosave()
     return Screen(kAutosave) != 0;
 }
 
+bool StreetGps()
+{
+    return Screen(kStreetGps) != 0;
+}
+
+bool Gps()
+{
+    return Screen(kGps) != 0;
+}
+
 bool Minimap()
 {
     return Screen(kMinimap) != 0;
@@ -1548,6 +1562,10 @@ const wchar_t* Help(Id id)
             return L"SPENT CASINGS, AND SMOKE FROM A GUN AFTER A LONG BURST";
         case kBloodEffects:
             return L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND";
+        case kStreetGps:
+            return L"SHOW ROUTE ARROWS ON THE STREET AND FOOTPATHS";
+        case kGps:
+            return L"SHOW A ROUTE TO YOUR WAYPOINT OR JOB TARGET ON BOTH MAPS";
         case kMinimap:
             return L"A MAP OF THE STREETS AROUND YOU, WITH JOBS AND TARGETS";
         case kMinimapOnly:
@@ -2022,6 +2040,8 @@ void Change(Id id, s32 delta)
         case kFireEffects:
         case kGunEffects:
         case kBloodEffects:
+        case kStreetGps:
+        case kGps:
         case kMinimap:
         case kMinimapOnly:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);

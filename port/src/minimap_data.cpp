@@ -2,6 +2,7 @@
 // the gangs' territories and colours, the districts' names, and the waypoint.
 #include "minimap.hpp"
 #include "minimap_internal.hpp"
+#include "gps.hpp"
 #if defined(GTA2_PORT_SDL)
 #include "Cranes.hpp"
 #include "Game.hpp"
@@ -30,6 +31,8 @@
 namespace PortMinimap
 {
 #if defined(GTA2_PORT_SDL)
+RoadMap sRoads;
+
 namespace
 {
 // The markers, pins and frames: original art from port/docs/minimap/assets (tools/make_all.py, tools/fullmap.py,
@@ -324,10 +327,45 @@ void FindLand()
     }
 }
 
+void AddRoads(s32 x, s32 y)
+{
+    gmp_compressed_map_32* pDmap = gMap_0x370->mpDmap;
+    const gmp_col_info* pCol = reinterpret_cast<const gmp_col_info*>(&pDmap->mpColumn[*pDmap->get_base(y, x)]);
+    for (s32 z = (pCol->mHeight < kLevels ? pCol->mHeight : kLevels) - 1; z >= pCol->mOffset; z--)
+    {
+        const gmp_block_info* pBlock = &pDmap->mBlock[pCol->mBlockd[z - pCol->mOffset]];
+        if (IS_AIR_TYPE(pBlock->mSlopeType) || gGtx_0x106C->IsRemappedWaterTile(pBlock->mLid & block_face::tile_idx_mask))
+            continue;
+        const bool ramp = IS_GRADIENT_SLOPE(pBlock->mSlopeType);
+        const auto wallMask = [](const gmp_block_info& face) {
+            return ((face.mLeft & block_face::wall) ? 1u : 0u) | ((face.mRight & block_face::wall) ? 2u : 0u) |
+                   ((face.mTop & block_face::wall) ? 4u : 0u) | ((face.mBottom & block_face::wall) ? 8u : 0u);
+        };
+        const unsigned above = z + 1 < pCol->mHeight ? wallMask(pDmap->mBlock[pCol->mBlockd[z + 1 - pCol->mOffset]]) : 0u;
+        const unsigned walls = RoadMap::SurfaceWalls(ramp, wallMask(*pBlock), above);
+        float centre = 1, riseX = 0, riseY = 0;
+        if (ramp)
+        {
+            const auto& slope = gGmpSlopes[GET_SLOPE_IDX(pBlock->mSlopeType)];
+            const float rise = ToF(slope.mZposHigher) - ToF(slope.mZposLower);
+            centre = ToF(slope.mZposLower) + rise * .5f;
+            switch (slope.mGradientDirection)
+            {
+                case NORTH_1: riseY = -rise; break;
+                case SOUTH_2: riseY = rise; break;
+                case WEST_3: riseX = -rise; break;
+                case EAST_4: riseX = rise; break;
+            }
+        }
+        sRoads.Add(x, y, z, GET_BLOCK_TYPE(pBlock->mSlopeType) == ROAD, walls, pBlock->mArrows, centre, riseX, riseY);
+    }
+}
+
 // The map from the lids as seen from above (turned and flipped as the face word says), roofs lighter as they rise and
 // a shadow to the bottom right of what stands higher (render_map.py's shading).
 void BuildMap()
 {
+    sRoads.Reset();
     s8 (&sHeight)[kMapBlocks][kMapBlocks] = sHeights;
     static u16 sLid[kMapBlocks][kMapBlocks];
     for (f32& clear : sTileClear)
@@ -338,6 +376,7 @@ void BuildMap()
     {
         for (s32 x = 0; x < kMapBlocks; x++)
         {
+            AddRoads(x, y);
             s32 height = 0;
             u16 lid = 0;
             sHeight[y][x] = TopLid(x, y, &height, &lid) ? static_cast<s8>(height) : -1;
@@ -909,7 +948,11 @@ void Step()
     const f32 toWaypointX = ToF(pSprite->mXy.x) - sWaypointX, toWaypointY = ToF(pSprite->mXy.y) - sWaypointY;
     if (sWaypoint && fabsf(toWaypointX) < kWaypointReached && fabsf(toWaypointY) < kWaypointReached)
     {
-        sWaypoint = false;
+        const bool car = gGame_0x40->mLocalPlayer->mPlayerPed->mCar != nullptr;
+        const float z = ToF(pSprite->mZpos);
+        const auto& route = sRoads.Route(ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), z, sWaypointX, sWaypointY, -1, car);
+        if (route.empty() || fabsf(sRoads.At(route.back()).height - z) < .75f)
+            sWaypoint = false;
     }
     if (--sPinCountdown <= 0)
     {

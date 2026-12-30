@@ -203,6 +203,8 @@ be changed later. `GTA2_WELCOME=1` shows the screen again.
 
 OPTIONS has five pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood and BLOOD EFFECTS, lighting and the
 day and night cycle), GRAPHICS, DISPLAY (full screen, frame rate, zoom, HUD), SOUND and CONTROLS.
+On DISPLAY, GPS MAP (`port_gps`, on by default) draws the route on both maps. GPS STREET (`port_gps_street`, off by default) independently projects arrows onto the street. Roads are turquoise and walking sections off the road are yellow. A waypoint overrides the first job target. Cars follow marked traffic directions and prefer roads. Pedestrians can walk either way. The route ends at the closest reachable block.
+For an unchanged destination and travel mode, GPS reroutes at five blocks from the remaining path. A map pin selects the highest reachable surface at that location. Mission targets use their own elevation.
 On GAME, BLOOD EFFECTS (`port_blood_effects`, on in ENHANCED, under BLOOD) adds blood the original design document asked for and the game
 never had. A car that kills a ped at speed keeps a little of its blood where it hit; new blood covers the oldest a drop
 at a time, and a respray or a repair washes it off. Tyres and feet that go through a pool of blood leave a short red
