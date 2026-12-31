@@ -6,6 +6,8 @@ namespace PortAutosave
 {
 // A level starts.
 void Start();
+// The last token or Wang car was collected. Wait for a safe position.
+void CollectionFinished(bool wangCars);
 // After each logic step.
 void AfterStep();
 // SAVE AND QUIT, as the pause menu opens: NULL if the player can be saved now, else why not (English, to translate).

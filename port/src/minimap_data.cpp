@@ -6,6 +6,9 @@
 #include "retry.hpp"
 #if defined(GTA2_PORT_SDL)
 #include "token_gps.hpp"
+#include "wang_cars.hpp"
+#include "autosave.hpp"
+#include "Car.hpp"
 #include "Cranes.hpp"
 #include "Game.hpp"
 #include "GameSession.hpp"
@@ -786,13 +789,16 @@ std::vector<Gang*> sGangs;
 std::vector<District> sDistricts;
 bool sWaypoint;
 f32 sWaypointX, sWaypointY, sWaypointZ = -1;
-static bool sTrackingTokens;
+enum class Hunt { None, Tokens, WangCars };
+static Hunt sHunt = Hunt::None;
+static int sLastWangCount;
+int sWangNoticeTicks;
 static bool sTrackingFrenzies;
 static int sFrenzy = -1;
 static int sLastPassed;
 int sFrenzyNoticeTicks;
-static int sToken = -1;
-static TokenGPS sTokenGPS;
+static int sHuntTarget = -1;
+static TokenGPS sHuntGPS;
 static int sLastCollected;
 int sTokenNoticeTicks;
 
@@ -895,9 +901,9 @@ bool GangColour(s32 arrowColour, f32* pRgb)
 void ToggleWaypoint(f32 x, f32 y, f32 radius, f32 z)
 {
     sTrackingFrenzies = false;
-    sTrackingTokens = false;
-    sTokenGPS.Cancel();
-    sToken = -1;
+    sHunt = Hunt::None;
+    sHuntGPS.Cancel();
+    sHuntTarget = -1;
     const bool sameLevel = z < 0 || z == sWaypointZ;
     sWaypointZ = z;
     if (sWaypoint && sameLevel && fabsf(sWaypointX - x) < radius && fabsf(sWaypointY - y) < radius)
@@ -1018,67 +1024,103 @@ static bool DowntownTokens()
     return !strcmp(gGameSession.GetScriptName(), "data\\wil.scr");
 }
 
-static void UpdateTokens(const Sprite& player)
+static const Sprite* WangSprite(int slot)
 {
-    const int total = TokenTotal();
-    const bool finished = total > 0 && TokensCollected() == total;
-    if (!total || !gObject_2C_Pool || !gScriptManager || gScriptManager->IsOnMission() ||
+    if (PortWangCars::Flag(slot)->mCounter)
+        return nullptr;
+    auto* entry = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(PortWangCars::FirstCar + slot));
+    Car* car = entry ? entry->mCar : nullptr;
+    return car && car->mCarInfoIdx == car_model_enum::GT24640 && car->IsCarThreadPending()
+               ? car->mCarSprite : nullptr;
+}
+
+static void UpdateHunt(const Sprite& player)
+{
+    const bool cars = sHunt == Hunt::WangCars;
+    const int total = cars ? WangCarTotal() : TokenTotal();
+    const int found = cars ? sLastWangCount : TokensCollected();
+    const bool finished = total > 0 && found == total;
+    if (!total || (!cars && !gObject_2C_Pool) || !gScriptManager || gScriptManager->IsOnMission() ||
         gScriptManager->IsKillFrenzyActive() || finished)
     {
-        sTokenGPS.Cancel();
+        sHuntGPS.Cancel();
         sWaypoint = false;
-        sToken = -1;
+        sHuntTarget = -1;
         if (finished)
-            sTrackingTokens = false;
+            sHunt = Hunt::None;
         return;
     }
     UpdateRoadGates();
     auto* ped = gGame_0x40->mLocalPlayer->mPlayerPed;
     const TokenGPS::Origin from{ToF(player.mXy.x), ToF(player.mXy.y), ToF(player.mZpos),
                                 ped->mCar != nullptr, ped->get_health()};
-    const auto available = [&](int id) {
-        return id >= 0 && id < total && gObject_5C->mUncollectedTokens[id];
+    const auto available = [&](int id, float x, float y, float z) {
+        if (id < 0 || id >= total)
+            return false;
+        if (cars)
+        {
+            const Sprite* sprite = WangSprite(id);
+            return sprite && int(ToF(sprite->mXy.x)) == int(x) && int(ToF(sprite->mXy.y)) == int(y) &&
+                   fabsf(ToF(sprite->mZpos) - z) < .51f;
+        }
+        return gObject_5C->mUncollectedTokens[id] != 0;
     };
     TokenGPS::Result result;
-    if (sTokenGPS.Poll(sRoads, result) && available(result.token.id) &&
+    if (sHuntGPS.Poll(sRoads, result) &&
+        available(result.token.id, result.token.x, result.token.y, result.token.z) &&
         result.route.Advance(from.x, from.y, from.z, from.car, from.health))
     {
         // Publish the arrow and its complete route together between frames.
         sRoads.TakeRoute(result.route);
-        sToken = result.token.id;
+        sHuntTarget = result.token.id;
         sWaypointX = result.token.x;
         sWaypointY = result.token.y;
         sWaypointZ = result.token.z;
         sWaypoint = true;
         return;
     }
-    if (available(sToken) && sRoads.Advance(from.x, from.y, from.z, from.car, from.health))
+    if (available(sHuntTarget, sWaypointX, sWaypointY, sWaypointZ) &&
+        sRoads.Advance(from.x, from.y, from.z, from.car, from.health))
         return;
-    if (sTokenGPS.Busy())
+    if (sHuntGPS.Busy())
         return;
 
     std::vector<TokenGPS::Token> tokens;
-    // The pickup frees its sprite before the next update. Snapshot values only.
-    for (const Object& obj : gObject_2C_Pool->mPool)
+    const auto add = [&](int id, const Sprite& sprite) {
+        tokens.push_back({id, ToF(sprite.mXy.x), ToF(sprite.mXy.y), ToF(sprite.mZpos)});
+    };
+    if (cars)
     {
-        if (obj.mModel != objects::secret_token_266 || !obj.mSprite)
-            continue;
-        const int id = obj.GetParam();
-        if (available(id))
+        for (int id = 0; id < total; ++id)
+            if (const Sprite* car = WangSprite(id))
+                add(id, *car);
+        if (tokens.empty())
         {
-            const Sprite& sprite = *obj.mSprite;
-            tokens.push_back({id, ToF(sprite.mXy.x), ToF(sprite.mXy.y), ToF(sprite.mZpos)});
+            sWaypoint = false;
+            sHuntTarget = -1;
+        }
+    }
+    else
+    {
+        // The pickup frees its sprite before the next update. Snapshot values only.
+        for (const Object& obj : gObject_2C_Pool->mPool)
+        {
+            if (obj.mModel != objects::secret_token_266 || !obj.mSprite)
+                continue;
+            const int id = obj.GetParam();
+            if (id >= 0 && id < total && gObject_5C->mUncollectedTokens[id])
+                add(id, *obj.mSprite);
         }
     }
     if (!tokens.empty())
     {
-        sTokenGPS.Start(sRoads, from, std::move(tokens));
+        sHuntGPS.Start(sRoads, from, std::move(tokens));
         return;
     }
     // WIL_TRA creates token 49 at the end of training. A skipped tutorial
     // or a reload leaves only the 49 permanent pickups. Restore the last
     // one at its original position only when no other token remains.
-    if (DowntownTokens() && TokensCollected() == 49 && gObject_5C->mUncollectedTokens[49])
+    if (!cars && DowntownTokens() && found == 49 && gObject_5C->mUncollectedTokens[49])
     {
         gObject_5C->mUncollectedTokenIndex = 49;
         gObject_5C->NewPhysicsObj(objects::secret_token_266, Fix16(161.5f), Fix16(138.5f), Fix16(2), Ang16(0));
@@ -1176,6 +1218,7 @@ std::vector<CityItem> CityItems()
         if (index < frenzy.size())
             frenzy[index] = i;
     }
+    const int wangCount = WangCarTotal();
     for (u16 i = 1; i < frenzy.size(); ++i)
     {
         const auto* cmd = gScriptManager->GetBasePointer(i);
@@ -1192,6 +1235,13 @@ std::vector<CityItem> CityItems()
                 continue;
             const auto& pos = car->mPos;
             auto name = CarLabel(car->mCarId);
+            if (i >= PortWangCars::FirstCar && i < PortWangCars::FirstCar + wangCount)
+            {
+                if (const Sprite* sprite = WangSprite(i - PortWangCars::FirstCar))
+                    items.push_back({Cars, ToF(sprite->mXy.x), ToF(sprite->mXy.y), ToF(sprite->mZpos),
+                                     "WANG CARS - " + name, -1, car->mCarId, VehicleSlot(car->mCarId)});
+                continue;
+            }
             if (available)
                 name = "KILL FRENZY - " + name;
             items.push_back({available ? Frenzies : Cars, ToF(pos.x), ToF(pos.y), ToF(pos.z), name, -1,
@@ -1298,14 +1348,28 @@ void Step()
         --sTokenNoticeTicks;
     const int collected = gGameSession.get_secret_tokens_collected();
     if (collected > sLastCollected)
+    {
         sTokenNoticeTicks = 75;
+        if (collected == 50)
+            PortAutosave::CollectionFinished(false);
+    }
     sLastCollected = collected;
+    if (sWangNoticeTicks > 0)
+        --sWangNoticeTicks;
+    const int wangCount = WangCarsFound();
+    if (wangCount > sLastWangCount)
+    {
+        sWangNoticeTicks = 75;
+        if (wangCount == PortWangCars::Count)
+            PortAutosave::CollectionFinished(true);
+    }
+    sLastWangCount = wangCount;
     if (sFrenzyNoticeTicks > 0)
         --sFrenzyNoticeTicks;
     if (sTrackingFrenzies)
         UpdateFrenzies(*pSprite);
-    else if (sTrackingTokens)
-        UpdateTokens(*pSprite);
+    else if (sHunt != Hunt::None)
+        UpdateHunt(*pSprite);
     else if (sWaypoint && fabsf(toWaypointX) < kWaypointReached && fabsf(toWaypointY) < kWaypointReached)
     {
         const bool car = gGame_0x40->mLocalPlayer->mPlayerPed->mCar != nullptr;
@@ -1361,27 +1425,72 @@ int TokensCollected()
 bool TrackingTokens()
 {
 #if defined(GTA2_PORT_SDL)
-    return sTrackingTokens;
+    return sHunt == Hunt::Tokens;
 #else
     return false;
 #endif
 }
 
-bool ToggleTokens()
+int WangCarTotal()
 {
 #if defined(GTA2_PORT_SDL)
-    if (!sTrackingTokens && TokensCollected() >= TokenTotal())
+    return sBuilt && PortWangCars::Supported() ? PortWangCars::Count : 0;
+#else
+    return 0;
+#endif
+}
+
+int WangCarsFound()
+{
+    int found = 0;
+#if defined(GTA2_PORT_SDL)
+    for (int i = 0, n = WangCarTotal(); i < n; ++i)
+        if (PortWangCars::Flag(i)->mCounter)
+            ++found;
+#endif
+    return found;
+}
+
+bool TrackingWangCars()
+{
+#if defined(GTA2_PORT_SDL)
+    return sHunt == Hunt::WangCars;
+#else
+    return false;
+#endif
+}
+
+#if defined(GTA2_PORT_SDL)
+static bool ToggleHunt(Hunt hunt, int found, int total)
+{
+    if (sHunt != hunt && found >= total)
         return false;
     sTrackingFrenzies = false;
-    sTrackingTokens = !sTrackingTokens;
-    sTokenGPS.Cancel();
-    sToken = -1;
-    if (!sTrackingTokens)
+    sHunt = sHunt == hunt ? Hunt::None : hunt;
+    sHuntGPS.Cancel();
+    sHuntTarget = -1;
+    if (sHunt == Hunt::None)
     {
         sWaypoint = false;
         sWaypointZ = -1;
     }
     return true;
+}
+#endif
+
+bool ToggleTokens()
+{
+#if defined(GTA2_PORT_SDL)
+    return ToggleHunt(Hunt::Tokens, TokensCollected(), TokenTotal());
+#else
+    return false;
+#endif
+}
+
+bool ToggleWangCars()
+{
+#if defined(GTA2_PORT_SDL)
+    return ToggleHunt(Hunt::WangCars, WangCarsFound(), WangCarTotal());
 #else
     return false;
 #endif
@@ -1430,9 +1539,9 @@ bool ToggleFrenzies()
 #if defined(GTA2_PORT_SDL)
     if (!sTrackingFrenzies && !FrenzyAvailable())
         return false;
-    sTrackingTokens = false;
-    sTokenGPS.Cancel();
-    sToken = -1;
+    sHunt = Hunt::None;
+    sHuntGPS.Cancel();
+    sHuntTarget = -1;
     sTrackingFrenzies = !sTrackingFrenzies;
     sFrenzy = -1;
     sLastPassed = FrenziesPassed();
@@ -1451,12 +1560,13 @@ void Reset()
     sBuilt = false;
     sLastCollected = gGameSession.get_secret_tokens_collected();
     sTokenNoticeTicks = 0;
+    sWangNoticeTicks = 0;
     sFrenzyNoticeTicks = 0;
     sTrackingFrenzies = false;
     sFrenzy = -1;
-    sTrackingTokens = false;
-    sTokenGPS.Cancel();
-    sToken = -1;
+    sHunt = Hunt::None;
+    sHuntGPS.Cancel();
+    sHuntTarget = -1;
     sWaypointZ = -1;
     sPinCountdown = 0;
     sPins.clear();
@@ -1477,6 +1587,7 @@ void Reset()
         DrawPicture(kScreenSlot, 0, NULL, NULL, 0);
         FindDistricts();
         sBuilt = true;
+        sLastWangCount = WangCarsFound();
     }
 #endif
 }

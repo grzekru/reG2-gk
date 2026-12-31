@@ -115,7 +115,7 @@ struct District
 extern std::vector<District> sDistricts;
 
 // The waypoint set on the MAP, cleared as the player reaches it and with the level.
-extern int sTokenNoticeTicks, sFrenzyNoticeTicks;
+extern int sTokenNoticeTicks, sWangNoticeTicks, sFrenzyNoticeTicks;
 void UpdateRoadGates();
 extern bool sWaypoint;
 extern f32 sWaypointX, sWaypointY, sWaypointZ;

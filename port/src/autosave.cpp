@@ -47,6 +47,14 @@ const char* sPendingWhy;
 s32 sFailures;
 s32 sFailedShown;
 
+void Schedule(const char* reason)
+{
+    sPending = true;
+    sPendingWhy = reason;
+    sWaited = 0;
+    sSafe = 0;
+}
+
 // As at a church: off a job and out of a kill frenzy, and neither dead, arrested nor burning.
 bool SafeState()
 {
@@ -174,6 +182,12 @@ void Start()
     sFailedShown = 0;
 }
 
+void CollectionFinished(bool wangCars)
+{
+    if (PortSettings::Autosave() && !PortMissions::Repeating() && !PortSaves::Replaying())
+        Schedule(wangCars ? "all Wang cars found" : "all GTA2 tokens collected");
+}
+
 void AfterStep()
 {
     if (PortMissions::Repeating())
@@ -201,10 +215,7 @@ void AfterStep()
     const bool frenzy = gScriptManager->IsKillFrenzyActive();
     if ((sLastMission == 1 && mission == 0) || (sLastFrenzy && !frenzy))
     {
-        sPending = true;
-        sPendingWhy = sLastFrenzy && !frenzy ? "frenzy over" : "job over";
-        sWaited = 0;
-        sSafe = 0;
+        Schedule(sLastFrenzy && !frenzy ? "frenzy over" : "job over");
     }
     sLastMission = mission;
     sLastFrenzy = frenzy;

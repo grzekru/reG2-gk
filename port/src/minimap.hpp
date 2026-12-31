@@ -19,6 +19,11 @@ int TokensCollected();
 bool TrackingTokens();
 bool ToggleTokens();
 
+int WangCarTotal();
+int WangCarsFound();
+bool TrackingWangCars();
+bool ToggleWangCars();
+
 int FrenzyTotal();
 int FrenziesPassed();
 bool FrenzyAvailable();

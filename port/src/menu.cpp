@@ -87,6 +87,7 @@ enum Kind
     kVoteYes,
     kVoteNo,
     kTokens,
+    kWangCars,
     kFrenzies,
     kStartMission,
     kEndReplay,
@@ -100,8 +101,8 @@ struct Item
     const wchar_t* mTitle; // its group's title above it, in English, NULL if none
 };
 
-const s32 kMaxItems = PortMissions::kMaxJobs + 3;
-bool sTokens, sFrenzies;
+const s32 kMaxItems = PortMissions::kMaxJobs + 4;
+bool sTokens, sWangCars, sFrenzies;
 PortMissions::Job sJobs[PortMissions::kMaxJobs];
 s32 sJobCount;
 const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CONTROLS", L"STATISTICS",
@@ -265,7 +266,7 @@ s32 Items(Page page, Item* pItems)
             }
             if (inGame && !sNetwork && PortMissions::Repeating())
                 pItems[n++] = Item{kEndReplay, 0, false};
-            else if (inGame && !sNetwork && (sJobCount || sTokens || sFrenzies))
+            else if (inGame && !sNetwork && (sJobCount || sTokens || sWangCars || sFrenzies))
                 pItems[n++] = Item{kGoTo, kMissionsPage, false};
             if (inGame && sStatRows)
             {
@@ -324,8 +325,10 @@ s32 Items(Page page, Item* pItems)
             }
             if (sTokens)
                 pItems[n++] = Item{kTokens, 0, false, L"EXTRAS"};
+            if (sWangCars)
+                pItems[n++] = Item{kWangCars, 0, false, sTokens ? NULL : L"EXTRAS"};
             if (sFrenzies)
-                pItems[n++] = Item{kFrenzies, 0, false, sTokens ? NULL : L"EXTRAS"};
+                pItems[n++] = Item{kFrenzies, 0, false, sTokens || sWangCars ? NULL : L"EXTRAS"};
             pItems[n++] = Item{kBack, 0, true};
             break;
         case kLoadPage:
@@ -381,6 +384,10 @@ const wchar_t* EnglishName(const Item& item)
             if (!PortMinimap::TrackingFrenzies() && !PortMinimap::FrenzyAvailable())
                 return L"NO FRENZIES LEFT";
             return PortMinimap::TrackingFrenzies() ? L"STOP FRENZY HUNT" : L"KILL FRENZY HUNT";
+        case kWangCars:
+            if (PortMinimap::WangCarsFound() == PortMinimap::WangCarTotal())
+                return L"ALL WANG CARS FOUND";
+            return PortMinimap::TrackingWangCars() ? L"STOP WANG CARS HUNT" : L"FIND WANG CARS";
         case kTokens:
             if (PortMinimap::TokensCollected() == PortMinimap::TokenTotal())
                 return L"ALL GTA2 TOKENS FOUND";
@@ -1071,6 +1078,10 @@ void ItemValues(const Item& item, wchar_t (*pTexts)[kTextLength])
     {
         swprintf(pTexts[0], L"%d/%d", PortMinimap::FrenziesPassed(), PortMinimap::FrenzyTotal());
     }
+    else if (item.mKind == kWangCars)
+    {
+        swprintf(pTexts[0], L"%d/%d", PortMinimap::WangCarsFound(), PortMinimap::WangCarTotal());
+    }
     else if (item.mKind == kTokens)
     {
         swprintf(pTexts[0], L"%d/%d", PortMinimap::TokensCollected(), PortMinimap::TokenTotal());
@@ -1266,7 +1277,7 @@ void GetLayout(Layout* pLayout)
     for (s32 i = 0; i < (saves ? sNumSaves : count); i++)
     {
         const Item item = saves ? Item{kSave, i, false} : pItems[i];
-        if (item.mKind == kSetting || item.mKind == kBinding || item.mKind == kSave || item.mKind == kRadio || item.mKind == kStartMission || item.mKind == kTokens || item.mKind == kFrenzies)
+        if (item.mKind == kSetting || item.mKind == kBinding || item.mKind == kSave || item.mKind == kRadio || item.mKind == kStartMission || item.mKind == kTokens || item.mKind == kWangCars || item.mKind == kFrenzies)
         {
             ItemValues(item, texts);
             // As wide as when selected: the red font is wider.
@@ -1632,6 +1643,7 @@ void Open()
     sSelected[kMainPage] = 0;
     const bool ready = port_GameRunning() && PortMissions::Ready();
     sTokens = ready && PortMinimap::TokenTotal() > 0;
+    sWangCars = ready && PortMinimap::WangCarTotal() > 0;
     sFrenzies = ready && PortMinimap::FrenzyTotal() > 0;
     sJobCount = port_GameRunning() ? PortMissions::List(sJobs) : 0;
     sRetry = PortSaves::kNoCheckpoint;
@@ -1863,6 +1875,8 @@ Result HandleInput(Input input)
             {
                 case kFrenzies:
                     return PortMinimap::ToggleFrenzies() ? kClosed : kNothing;
+                case kWangCars:
+                    return PortMinimap::ToggleWangCars() ? kClosed : kNothing;
                 case kTokens:
                     return PortMinimap::ToggleTokens() ? kClosed : kNothing;
                 case kStartMission:

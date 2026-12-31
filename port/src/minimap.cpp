@@ -602,7 +602,7 @@ static const std::vector<int>* CurrentRoute()
     }
 
     const bool car = gGame_0x40->mLocalPlayer->mPlayerPed->mCar != nullptr;
-    if (sWaypoint && TrackingTokens())
+    if (sWaypoint && (TrackingTokens() || TrackingWangCars()))
         return &sRoads.Path();
     UpdateRoadGates();
     return &sRoads.Route(ToF(player->mXy.x), ToF(player->mXy.y), ToF(player->mZpos), tx, ty, tz, car,
@@ -765,6 +765,11 @@ static bool DrawRouteInfo(const Sprite& player)
     if (sTokenNoticeTicks > 0 && TokenTotal() > 0)
     {
         PortSettings::Format(text, GTA2_COUNTOF(text), L"TOKEN COLLECTED %d/%d", TokensCollected(), TokenTotal());
+        DrawStringScaled(text, Fix16(320 - Frontend::GetMaxTextWidth(text, gDebugFont) / 2), Fix16(101), gDebugFont);
+    }
+    else if (sWangNoticeTicks > 0)
+    {
+        PortSettings::Format(text, GTA2_COUNTOF(text), L"WANG CARS %d/%d", WangCarsFound(), WangCarTotal());
         DrawStringScaled(text, Fix16(320 - Frontend::GetMaxTextWidth(text, gDebugFont) / 2), Fix16(101), gDebugFont);
     }
     else if (sFrenzyNoticeTicks > 0)

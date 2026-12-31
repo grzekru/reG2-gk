@@ -58,6 +58,7 @@
 #if defined(GTA2_PORT)
 // Port: RETRY JOBS, the autosave at the area's end and the autosave's spawn.
 #include "../port/src/autosave.hpp"
+#include "../port/src/wang_cars.hpp"
 #include "../port/src/retry.hpp"
 #include "../port/src/mission_hints.hpp"
 #include "../port/src/settings.hpp"
@@ -1402,6 +1403,11 @@ void ScriptThread::DisableThread(u16 idx)
             SCR_POINTER* pCharPointer = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(pThread->mCharVarIdx));
             SCR_POINTER* pCarPointer = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(pThread->mCarOrPhoneIdx));
 
+#if defined(GTA2_PORT)
+            // A collected Wang car has no instance or entry trigger to disable.
+            if (!pCarPointer->mCar)
+                break;
+#endif
             s32 char_id = pCharPointer->mChar->get_id();
             ThreadTrigger* pTrigger = gScriptManager->FindCarThread(char_id, pCarPointer->mCar->mCarId);
 
@@ -1554,11 +1560,51 @@ void ScriptThread::RegisterBasicKf(u16* pKfValue)
     }
 }
 
+#if defined(GTA2_PORT)
+// The eighth pickup creates the showroom only once. Reuse its car and
+// weapon declarations on load, without repeating the warp, score or bonus.
+static void RestoreWangShowroom(ScriptThread& thread)
+{
+    using namespace PortWangCars;
+
+    constexpr int firstSpawn = 765, firstWeapon = firstSpawn + Count;
+    SCR_CAR_DATA_DEC* spawns[Count];
+    SCR_POINTER* slots[Count];
+    for (int i = 0; i < Count; ++i)
+    {
+        spawns[i] = static_cast<SCR_CAR_DATA_DEC*>(gScriptManager->GetBasePointer(firstSpawn + i));
+        slots[i] = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(FirstReward + i));
+        if (!spawns[i] || spawns[i]->mType != SCRCMD_CREATE_CAR_3D || spawns[i]->mCarIdx != FirstReward + i ||
+            !slots[i] || slots[i]->mType != SCRCMD_CAR_DEC)
+            return;
+    }
+
+    bool created[Count] = {};
+    for (int i = 0; i < Count; ++i)
+    {
+        if (slots[i]->mCar)
+            continue;
+        thread.SCRCMD_CAR_DECSET(spawns[i], slots[i]);
+        created[i] = slots[i]->mCar != NULL;
+    }
+    for (int i = 0; i < 6; ++i)
+    {
+        const auto* cmd = static_cast<const SCR_TWO_PARAMS*>(gScriptManager->GetBasePointer(firstWeapon + i));
+        if (!cmd || cmd->mType != SCRCMD_GIVE_WEAPON1)
+            break;
+        const int slot = cmd->mUnsigned1 - FirstReward;
+        if (slot >= 0 && slot < Count && created[slot])
+            gWeapon_8->add_car_weapon(cmd->mSigned2, 50, slots[slot]->mCar);
+    }
+}
+#endif
+
 MATCH_FUNC(0x5061c0)
 void ScriptThread::ExecOpCode()
 {
 #if defined(GTA2_PORT)
     PortPool::Essential essential; // the scripts' creations may use the pools' reserves
+    const unsigned wangCars = gScriptManager->IsLoadedFromSave() ? PortWangCars::CollectedMask() : 0;
 #endif
     for (u16 i = 1; i < 6000u; ++i)
     {
@@ -1574,6 +1620,14 @@ void ScriptThread::ExecOpCode()
                 case SCRCMD_CAR_DECSET_3D:
                 case SCRCMD_CAR_DECSET_2D_STR:
                 case SCRCMD_CAR_DECSET_3D_STR:
+#if defined(GTA2_PORT)
+                    if (i >= PortWangCars::FirstCar && i < PortWangCars::FirstCar + PortWangCars::Count &&
+                        (wangCars & (1u << (i - PortWangCars::FirstCar))))
+                    {
+                        static_cast<SCR_POINTER*>(pBasePtr)->mCar = NULL;
+                        break;
+                    }
+#endif
                     ScriptThread::SCRCMD_CAR_DECSET(static_cast<SCR_CAR_DATA_DEC*>(pBasePtr), static_cast<SCR_POINTER*>(pBasePtr));
                     break;
                 case SCRCMD_CHAR_DECSET_2D:
@@ -1735,6 +1789,10 @@ void ScriptThread::ExecOpCode()
             }
         }
     }
+#if defined(GTA2_PORT)
+    if (wangCars == (1u << PortWangCars::Count) - 1)
+        RestoreWangShowroom(*this);
+#endif
     gScriptManager->RestoreAnsweredPhones();
     ScriptThread::DisableBasicKfsFromSave();
     gGeneratorPool_14AC->FinalizeAfterScriptLoad();
