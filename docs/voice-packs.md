@@ -25,4 +25,6 @@ Use `--city wil` for Downtown. To check the files in the repository directly, re
 
 Only `--generate` sends dialogue to ElevenLabs and spends credits. It requires the `ELEVENLABS_API_KEY` environment variable and FFmpeg with the rubberband filter. Check the missing count and character estimate before enabling generation. Cast and delivery notes for Residential and Industrial are in `Scripts/district_cast.py`. Supporting roles sometimes share a source actor and use different pitch and delivery settings.
 
+When casting a supporting role, check the portrait shown by `GetBriefFaceIdx` in `Source/Hud.cpp`. Several speakers share each portrait. Use mature voices for the SRS and Krishna portraits and the default male face. For urgent lines, direct the delivery with the cue instead of raising the pitch.
+
 A cached MP3 can be converted without a new request. A `.pending` file prevents duplicate billing after an interrupted request. Check the generation history for that line before removing the marker. If the clip was generated, save the original response as `<id>.mp3` in the same folder and run the conversion again.

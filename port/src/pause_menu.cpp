@@ -445,6 +445,15 @@ bool HandleKey(s32 action, Player* pPlayer)
             sStationPending = sStationPending || gSound_obj.mRadioStationChangeMode != 0;
             return true;
         }
+        // Match the map's +/- keys. The debug controls already use the keypad pair.
+        const bool zoomIn = action == DIK_EQUALS || (action == DIK_ADD && !bDo_debug_keys);
+        const bool zoomOut = action == DIK_MINUS || (action == DIK_SUBTRACT && !bDo_debug_keys);
+        if ((zoomIn || zoomOut) && !KeyBound(action) && !pPlayer->mShowQuitMessage && pPlayer->IsUser() &&
+            !gInputRecorder.IsPlayingBack() && !PortSaves::Replaying())
+        {
+            PortSettings::Change(PortSettings::kZoom, zoomIn ? 1 : -1);
+            return true;
+        }
         // M opens the MAP at once, unless a control uses it. The MAP needs the SDL renderer.
 #if defined(GTA2_PORT_SDL)
         f32 page[4];

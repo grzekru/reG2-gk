@@ -57,6 +57,7 @@ Every single-player mission features English voice acting generated with ElevenL
 
 ### Controls and defaults
 
+- **Camera zoom** in single player works on foot and in vehicles. Press **+** (or **=**) to zoom in and **−** to zoom out. The numeric keypad works too. Each press changes the saved Camera Zoom setting by one step. Custom bindings take priority.
 - **Classic controls** are the default in both Classic and Enhanced. Mouse aiming starts off. Select **Options → Controls → Twin Stick** to enable it.
 - **Existing settings** are preserved when you update the game.
 

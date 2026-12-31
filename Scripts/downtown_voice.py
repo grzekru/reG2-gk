@@ -22,20 +22,20 @@ CITIES = {"wil": "Downtown", "ste": "Residential", "bil": "Industrial"}
 CAST = {
     "Bank terminal": "hpp4J3VqNfWAUOO0d1Us",  # Bella
     "Guide": "CwhRBWXzGAHq8TQ4Fs17",  # Roger
-    "Cop": "EXAVITQu4vr4xnSDxMaL",  # Sarah
-    "Loony dealer": "FGY2WhTYpPnrIDTdsKH5",  # Laura
+    "Cop": district_cast.VOICES["Jacob"],
+    "Loony dealer": district_cast.VOICES["Villain"],
     "Lefty": "IKne3meq5aSn9XLyUdCD",  # Charlie
-    "Dr ZitZaki": "JBFqnCBsd6RMkjVDRZzb",  # George
+    "Dr ZitZaki": district_cast.VOICES["Alden"],
     "Elmo": "N2lVS1w4EtoT3dr4eOWO",  # Callum
-    "Lance": "SAz9YHcvj6GT2YYXdXww",  # River
+    "Lance": district_cast.VOICES["Eric"],
     "J-Lab guard": "SOYHLrjzK2X1ezoPC6cr",  # Harry
-    "Shady": "TX3LPaxmHKxFdv7VOQHJ",  # Liam
-    "Dodo": "XrExE9yKIg1WjnnlVkGX",  # Matilda
+    "Shady": district_cast.VOICES["Jerry"],
+    "Dodo": district_cast.VOICES["Jeff"],
     "Elmo's brother": "bIHbv24MWmeRgasZH58o",  # Will
-    "Gama Rei": "cjVigY5qzO86Huf0OWal",  # Eric
-    "Z-Men": "iP95p4xoKVk53GoZ742B",  # Chris
+    "Gama Rei": district_cast.VOICES["George"],
+    "Z-Men": district_cast.VOICES["Chris"],
     "Johnny Zoo": "nPczCjzI2devNBz1zQrb",  # Brian
-    "Yute boss": "onwK4e9ZLuTAKqWW03F9",  # Daniel
+    "Yute boss": district_cast.VOICES["Daniel"],
     "Trey Welsh": "pNInz6obpgDQGcFmaJgB",  # Adam
     "Refried Noodle": "pqHfZKP75CvOlQylNhV4",  # Bill
 }
@@ -52,9 +52,12 @@ GUESTS = {
 SILENT = {1125, 1407, 1989}  # job status, debug placeholder, exit marker
 DELIVERY = {
     "Guide": "wry", "Trey Welsh": "authoritative", "Johnny Zoo": "stern",
-    "Elmo": "mischievous", "Cop": "smug", "Bank terminal": "monotone",
-    "Refried Noodle": "ominous", "Loony dealer": "shouting", "Dodo": "deadpan",
-    "Elmo's brother": "playful", "J-Lab guard": "angry", "Lance": "flirtatious",
+    "Elmo": "mischievous", "Cop": "gruff, smug", "Bank terminal": "monotone",
+    "Refried Noodle": "ominous", "Loony dealer": "raspy, threatening", "Dodo": "low, deadpan",
+    "Elmo's brother": "playful", "J-Lab guard": "angry", "Lance": "low, flirtatious",
+    "Z-Men": "gruff, impatient", "Gama Rei": "urgent, low register",
+    "Dr ZitZaki": "weary, calling out", "Shady": "gravelly, impatient",
+    "Yute boss": "low and annoyed",
 }
 CUES = {
     "mocking": [1098, 1099, 1101, 1103, 1108, 1109, 1111, 1119, 7071, 7075, 7086],
@@ -66,7 +69,7 @@ CUES = {
     "delighted": [1003, 1009, 1439, 1440, 1441, 1447, 1448, 1449, 1508, 1759, 1761, 1805, 1806, 1807],
     "pleased": [1001, 1002, 1006, 1008, 1171, 1249, 1303, 1350, 1403, 1617, 1652, 1716],
     "disappointed": [1133, 1192, 1193, 1194, 1196, 1304, 1305, 1317, 1327, 1404, 1633, 1657, 1705, 7095],
-    "defiant": [1256, 1318], "nervous": [1262], "flustered": [7005],
+    "defiant": [1256], "dry, skeptical": [1318], "nervous": [1262], "breathless, low voice": [7005],
     "welcoming": [1600], "serious": [1605, 1606, 1801], "relieved": [1802],
 }
 
@@ -134,8 +137,10 @@ def verify(path):
 
 
 def mix(path, key):
-    # Dodo speaks low and flat. Keep Lance's brighter, more animated delivery.
-    pitch = {"Dodo": 0.78, "Lance": 0.84}.get(GUESTS.get(key))
+    # These pickup lines are called out over traffic. Keep the energy of
+    # the shout without making the speaker sound much younger.
+    pitch = {"Z-Men": .82, "Gama Rei": .86, "Shady": .84, "Dr ZitZaki": .92,
+             "Yute boss": .92}.get(GUESTS.get(key))
     if key in district_cast.GUEST:
         pitch = district_cast.GUEST[key][3]
     if not pitch or pitch == 1:
