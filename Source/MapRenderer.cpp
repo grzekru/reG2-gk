@@ -8,6 +8,7 @@
 #include "../port/src/gun_fx.hpp"
 #include "../port/src/frame_loop.hpp"
 #include "../port/src/lights.hpp"
+#include "../port/src/view.hpp"
 #include "../port/src/day_night.hpp"
 #include "../port/src/ambient_occlusion.hpp"
 #endif
@@ -3660,6 +3661,10 @@ void MapRenderer::Draw()
             s32 min_y = (gViewCamera->mCurPos.mY - half_y).ToInt();
             s32 max_y = (gViewCamera->mCurPos.mY + half_y).ToInt();
 
+#if defined(GTA2_PORT)
+            if (PortView::Chasing())
+                PortView::LayerBounds(z_distance.ToFloat(), min_x, min_y, max_x, max_y);
+#endif
             s32 y_semi_distance = (max_y - min_y + 1) / 2;
             if ((max_y - min_y) % 2 != 1)
             {

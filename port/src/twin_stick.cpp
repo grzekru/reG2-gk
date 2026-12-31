@@ -23,6 +23,8 @@
 
 #if defined(GTA2_PORT_SDL)
 #include <SDL3/SDL.h>
+float port_TakeMouseTurn();
+bool port_FootMouseTurn();
 bool port_TwinStickInput(float* pMoveX, float* pMoveY, float* pAimX, float* pAimY);
 void port_MousePos(float* pX, float* pY);
 void port_DrawReticle(f32 x, f32 y, f32 size, f32 alpha);
@@ -90,6 +92,8 @@ bool sMoving;
 s32 sJumpTurn;
 bool sBackward;
 bool sMouse;
+s32 sMouseTurn;
+f32 sTurnRemainder;
 s32 sAim;
 s32 sAimSteps;
 f32 sPadX; // the pad's reticle on screen from the ped, in pixels
@@ -157,10 +161,17 @@ Ped* PlayerPed()
     return PortSettings::TwinStick() ? ControlledPed() : NULL;
 }
 
+// The chase camera shares twin-stick walking, but classic controls keep
+// their own aiming and weapon behaviour.
+Ped* WalkingPed()
+{
+    Ped* pPed = PortView::Chasing() ? ControlledPed() : PlayerPed();
+    return pPed && pPed->mGameObject && !pPed->get_car() ? pPed : NULL;
+}
+
 Ped* OnFootPed()
 {
-    Ped* pPed = PlayerPed();
-    return pPed && pPed->mGameObject && !pPed->get_car() ? pPed : NULL;
+    return PortSettings::TwinStick() ? WalkingPed() : NULL;
 }
 
 // Walking to a car to get in. The objective's status must be checked too: a script that moves the player out of a
@@ -626,37 +637,84 @@ void TrackMove(const Ped* pPed)
 }
 } // namespace
 
+// Scale the applied turn, leaving the classic control's acceleration untouched.
+Ang16 ClassicTurn(const Ped* ped, Ang16 input)
+{
+    if (ped != ControlledPed() || ped->get_car() || PortSettings::TwinStick() || PortView::Chasing())
+        return input;
+    const s32 speed = PortSettings::FootTurnSpeed();
+    if (speed == 100 && !sMouseTurn)
+        return input;
+    return Ang16(static_cast<s32>(roundf(Diff(input.rValue, 0) * (speed / 100.f))) + sMouseTurn);
+}
+
 void PedControls(Player* pPlayer, Ped* pPed)
 {
     spWalker = NULL;
     sMoving = false;
     TrackMove(pPed);
+    PortView::SetFreeAim(false);
 #if defined(GTA2_PORT_SDL)
-    if (!pPed || pPed != OnFootPed())
-    {
+    sMouseTurn = 0;
+    if (!pPed || pPed != ControlledPed() || !pPed->mGameObject || pPed->get_car())
         return;
-    }
+    const f32 speed = PortSettings::FootTurnSpeed() / 100.f;
+    const bool relative = port_FootMouseTurn() && !port_PadMode();
+    const f32 dx = port_TakeMouseTurn();
+    // A positive horizontal delta turns clockwise. Retain sub-unit motion
+    // at low sensitivity so slow mouse movement still turns the player.
+    const f32 units = relative ? sTurnRemainder - dx * speed : 0;
+    // Use a half-open remainder interval so a half-unit cannot alternate
+    // between opposite turns on subsequent steps with no new motion.
+    sMouseTurn = static_cast<s32>(floorf(units + 0.5f));
+    sTurnRemainder = units - sMouseTurn;
+    const bool twin = PortSettings::TwinStick();
+    const bool chase = PortView::Chasing();
+    if (!twin && !chase)
+        return;
     Char* pChar = pPed->mGameObject;
-    f32 mx, my, ax, ay;
-    sMouse = port_TwinStickInput(&mx, &my, &ax, &ay);
-    // The movement keys too: forward is up the screen.
+    // Classic controls already include the pad and alternate key bindings.
+    f32 mx = 0, my = 0, ax = 0, ay = 0;
+    sMouse = twin && port_TwinStickInput(&mx, &my, &ax, &ay);
     mx += pPlayer->mNowRightPressed - pPlayer->mNowLeftPressed;
     my += pPlayer->mNowDownPressed - pPlayer->mNowForwardPressed;
     const bool moving = mx * mx + my * my > 0.01f;
-    const s32 move = moving ? Angle(mx, my) : 0;
-    Aim(pPed->GetSprite(), ax, ay);
+    s32 move = moving ? Angle(mx, my) : 0;
+    if (relative || !twin)
+    {
+        sMouse = false;
+        sAimSteps = 0;
+    }
+    else
+        Aim(pPed->GetSprite(), ax, ay);
     const bool aiming = sAimSteps > 0;
+    PortView::SetFreeAim(aiming);
     const s32 rotation = pChar->mRotation.rValue;
-    s32 turn = aiming || moving ? Diff(aiming ? sAim : move, rotation) : 0;
-    turn = sMouse ? turn : (turn > kTurnStep ? kTurnStep : (turn < -kTurnStep ? -kTurnStep : turn));
+    const bool strafe = chase || relative;
+    s32 turn = 0;
+    if (relative)
+        turn = Diff(sMouseTurn, 0);
+    else if (aiming || (moving && !strafe))
+    {
+        turn = Diff(aiming ? sAim : move, rotation);
+        const s32 limit = static_cast<s32>(roundf(kTurnStep * speed));
+        if (!sMouse)
+            turn = turn > limit ? limit : (turn < -limit ? -limit : turn);
+    }
+    // In chase view only aim changes the facing. Rotate the movement vector
+    // once, including diagonals, without feeding the camera's lag into it.
+    if (strafe)
+        move = (move + rotation + turn + 2160) % 1440;
     const bool jumping = pChar->GetCharState() == Char_B4_state::Jumping_15;
-    if (jumping && moving && pPlayer->mNowHandBrakeOrJumpPressed && pPlayer->mHandBrakeOrJumpChanged)
+    if (!strafe && jumping && moving && pPlayer->mNowHandBrakeOrJumpPressed && pPlayer->mHandBrakeOrJumpChanged)
     {
         pChar->mRotation = Ang16(static_cast<s16>(move), 0);
     }
     // In a jump the move steers as the original's turn keys do there, without turning past it.
     s32 jumpTurn = 0;
-    if (jumping && moving)
+    if (strafe && jumping)
+        jumpTurn = turn;
+    else if (jumping && moving)
     {
         const s32 diff = Diff(move, pChar->mRotation.rValue);
         jumpTurn = sJumpTurn + (diff > 0 ? kJumpTurnAccel : -kJumpTurnAccel);
@@ -679,7 +737,7 @@ void PedControls(Player* pPlayer, Ped* pPed)
 
 bool Walk(Char* pChar, Ang16* pFacing)
 {
-    if (pChar != spWalker || pChar->mpPed != OnFootPed() || pChar->GetCharState() == Char_B4_state::Jumping_15)
+    if (pChar != spWalker || pChar->mpPed != WalkingPed() || pChar->GetCharState() == Char_B4_state::Jumping_15)
     {
         return false;
     }
@@ -705,7 +763,7 @@ void WalkVelocity(Char* pChar)
 Fix16_Point ShotLead(const Char* pChar)
 {
     Fix16_Point lead(pChar->mVelocityVector.x, pChar->mVelocityVector.y);
-    if (pChar->mpPed && pChar->mpPed == OnFootPed())
+    if (pChar->mpPed && pChar->mpPed == WalkingPed())
     {
         const Fix16 sin = Ang16::sine(pChar->mSpritePtr->mRotation);
         const Fix16 cos = Ang16::cosine(pChar->mSpritePtr->mRotation);
@@ -718,9 +776,9 @@ Fix16_Point ShotLead(const Char* pChar)
 
 bool DrawLegs(const Sprite* pSprite, STexture*, u32 flags, const Vert* pVerts, s32 count)
 {
-    Ped* pPed = OnFootPed();
+    Ped* pPed = WalkingPed();
     const s32 anim = pPed ? pPed->mGameObject->mAnimationState : -1;
-    if (!PortSettings::StrafeAnimation() || !pPed || !sMoving || pSprite != pPed->GetSprite() || pSprite->mZoom ||
+    if (!pPed || !sMoving || (PortSettings::TwinStick() && !PortSettings::StrafeAnimation()) || pSprite != pPed->GetSprite() || pSprite->mZoom ||
         (anim != Char_Anim_state::Walking_0 && anim != Char_Anim_state::Running_1))
     {
         return false;
@@ -988,6 +1046,12 @@ bool port_EnteringCar()
 {
     Ped* pPed = PortTwinStick::ControlledPed();
     return pPed && PortTwinStick::GoingToEnterCar(pPed);
+}
+
+bool port_FootMouseTurn()
+{
+    Ped* ped = PortTwinStick::ControlledPed();
+    return ped && ped->mGameObject && !ped->get_car() && PortSettings::MouseTurn();
 }
 
 bool port_TwinStickAims()

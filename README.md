@@ -1,12 +1,32 @@
 # reG2-gk
 
-A Linux-focused fork of [reG2](https://github.com/reG2-project/reG2) with **full English dubbing for all three districts**. Hear 1,251 lines of dialogue in Downtown, Residential and Industrial, with a distinct voice for every gang boss.
+A Linux-focused fork of [reG2](https://github.com/reG2-project/reG2) with four headline features for single-player campaigns.
 
-Follow GPS routes on foot or by car, jump across rooftops and replay missions from the pause menu. Track down hidden Wang Cars, GTA2 tokens and Kill Frenzy challenges.
+- **[Tilt camera](#tilt-camera)** — Press `V` to follow your car or character from behind. Adjust the angle as you play.
+- **[Full English dubbing](#full-english-dubbing)** — Hear 1,251 lines across Downtown, Residential and Industrial, with a distinct voice for every gang boss.
+- **[GPS navigation](#gps-navigation)** — Follow street arrows by car or on foot, including routes over ramps and rooftop jumps.
+- **[Missions menu](#missions-menu-and-challenges)** — Start or replay gang jobs and hunt for hidden Wang Cars, GTA2 tokens and Kill Frenzies.
 
 Built and tested on Linux x86-64. [Features](#features-and-changes) · [Screenshots](#screenshots) · [Build and run](#build-and-run-on-linux-x86-64)
 
 ## Features and changes
+
+### Tilt camera
+
+Press `V` to switch between the new **Tilt** view (called **Chase** in the English menu) and your last overhead mode. The camera follows your turns and stays behind the car when you reverse. At speed it pulls back to show more road. The angle stays fixed under bridges and beside buildings, so a roof can briefly hide your character.
+
+Open **Options → Camera** to choose **Original**, **Centred**, **Locked** or **Chase**. The game remembers your mode, tilt and separate zoom levels for walking and driving.
+
+| Control | Action |
+| --- | --- |
+| `V` | Switch between Chase and the last overhead mode |
+| `[` / `]` | Decrease or increase tilt by 1° in Chase, from 0° to 45° with a default of 32° |
+| `-` / `=` | Zoom out or in for your current travel mode |
+| Left / Right on foot | Strafe in Chase without turning. Add forward or back to move diagonally |
+
+Under **Camera → On Foot**, enable **Mouse Turn** to steer by moving the mouse horizontally. This is especially useful with Classic controls, where left and right now strafe in Chase. **Turn Speed** ranges from 25% to 200% and defaults to 100%. Neither setting changes vehicle steering or turret controls. With Twin Stick, aiming independently pauses camera rotation.
+
+[See Tilt in the Residential District](#screenshots)
 
 ### Full English dubbing
 
@@ -17,7 +37,7 @@ Every single-player mission features English voice acting generated with ElevenL
 - **Options → Sound → Dubbing** adjusts voice volume independently. Music and effects fade to 20% during speech, then return to their previous levels. Set Dubbing to 0 for subtitles only.
 - **Uninterrupted mission endings** let you hear the last line in Downtown while the pink exit marker stays visible.
 
-### Missions and challenges
+### Missions menu and challenges
 
 - **Esc → Missions** lets you start a gang phone job from your current location in single player. The menu lists unfinished jobs first, completed jobs second and hunts last. Choose **Available** to advance the campaign or **Replay Completed** to revisit a job. The game restores your campaign when a replay ends. To leave early, choose **Esc → Return to Campaign**.
 - **Esc → Missions → Collect GTA2 Tokens** selects the missing token with the shortest complete GPS route in the current district. After a pickup or a reroute, one background search compares routes for your current travel mode. Only one search runs at a time. The previous route stays visible until the blue arrow and GPS switch together. If no complete route exists, the hunt shows a partial route to a nearby token. Choose **Stop Token Hunt** or place a manual waypoint to stop tracking. Each district has 50 tokens. A brief notification shows your district total after every pickup.
@@ -65,6 +85,10 @@ Every single-player mission features English voice acting generated with ElevenL
 ## Screenshots
 
 Select a screenshot to open it at full size.
+
+**Tilt camera at 38° approaching a footbridge in Residential**
+
+<a href="docs/images/gk/tilt.png"><img src="docs/images/gk/tilt.png" alt="Chase view behind a sports car approaching a pedestrian bridge beside the water in Residential" width="100%"></a>
 
 **City map**
 
@@ -156,9 +180,11 @@ Set `GTA2_DIR` to the folder containing `data/`.
 
 The [GPS audit](docs/gps-audit.csv) lists 773 targets across the three districts. Each search starts at the district spawn on foot with 100 HP. A route counts as complete when it reaches the target tile within 0.51 blocks of the target height. The planner found 147 of 150 tokens and 598 of 623 other destinations in the initial map state. **Gate** marks 12 more routes found in a separate simulation with gates open, including two tokens. Game scripts control whether those gates open. **Partial** marks 16 unresolved routes, including one token. These results test pathfinding. Only selected jumps were driven or walked in the engine.
 
-Run the routing, background token search and mission hint tests with a C++17 compiler.
+Run the camera projection, routing, background token search and mission hint tests with a C++17 compiler.
 
 ```sh
+c++ -std=c++17 port/tests/chase_view.cpp -o build_linux/test-chase
+./build_linux/test-chase
 c++ -std=c++17 port/tests/gps.cpp -o build_linux/test-gps
 ./build_linux/test-gps
 c++ -std=c++17 -pthread port/tests/token_gps.cpp -o build_linux/test-token-gps

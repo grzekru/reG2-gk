@@ -56,6 +56,7 @@ enum Page
     kGamePage,
     kGraphicsPage,
     kDisplayPage,
+    kCameraPage,
     kSoundPage,
     kControlsPage,
     kStatsPage,
@@ -105,7 +106,7 @@ const s32 kMaxItems = PortMissions::kMaxJobs + 4;
 bool sTokens, sWangCars, sFrenzies;
 PortMissions::Job sJobs[PortMissions::kMaxJobs];
 s32 sJobCount;
-const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CONTROLS", L"STATISTICS",
+const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"CAMERA", L"SOUND", L"CONTROLS", L"STATISTICS",
                                            L"MISSION TRANSCRIPT", L"MAP", L"LOAD GAME", L"LOAD GAME", L"QUIT GAME", L"PLAYERS", L"MISSIONS"};
 
 // The game's 12 controls; SCORES: held, a network game's scoreboard (compat/src/pad.cpp), its pad input Back; then the
@@ -282,6 +283,10 @@ s32 Items(Page page, Item* pItems)
             }
             for (s32 page = sNetwork ? kGraphicsPage : kGamePage; page <= kControlsPage; page++)
             {
+#if !defined(GTA2_PORT_SDL)
+                if (page == kCameraPage)
+                    continue;
+#endif
                 pItems[n++] = Item{kGoTo, page, inGame && (page == kGamePage || (sNetwork && page == kGraphicsPage))};
             }
             pItems[n++] = Item{inGame ? kQuit : kBack, 0, true};
@@ -290,6 +295,8 @@ s32 Items(Page page, Item* pItems)
             return SettingsPage(pItems, PortSettings::kGameSettings, PortSettings::kNumGameSettings);
         case kGraphicsPage:
             return SettingsPage(pItems, PortSettings::kGraphicsSettings, PortSettings::kNumGraphicsSettings);
+        case kCameraPage:
+            return SettingsPage(pItems, PortSettings::kCameraSettings, PortSettings::kNumCameraSettings);
         case kDisplayPage:
             return SettingsPage(pItems, PortSettings::kDisplaySettings, PortSettings::kNumDisplaySettings);
         case kSoundPage:
@@ -841,7 +848,8 @@ bool OffInNetworkGame(const Item& item)
     const PortSettings::Id id = static_cast<PortSettings::Id>(item.mArg);
     const PortSettings::Id need = PortSettings::Requirement(id);
     return sNetwork && item.mKind == kSetting &&
-        (id == PortSettings::kControls || id == PortSettings::kZoom || id == PortSettings::kCarZoom || id == PortSettings::kCarCamera ||
+        (id == PortSettings::kCameraMode || id == PortSettings::kCameraTilt || id == PortSettings::kFootTurnSpeed ||
+         id == PortSettings::kMouseTurn || id == PortSettings::kControls || id == PortSettings::kZoom || id == PortSettings::kCarZoom || id == PortSettings::kCarCamera ||
          id == PortSettings::kMinimap || need == PortSettings::kControls || need == PortSettings::kMinimap);
 }
 
@@ -868,7 +876,7 @@ void DrawRequirement(const Item& item, f32 x, f32 y)
     }
     const PortSettings::Id requirement = PortSettings::Requirement(static_cast<PortSettings::Id>(item.mArg));
     wchar_t text[64];
-    const wchar_t* pName = requirement == PortSettings::kLighting ? L"DAY-NIGHT CYCLE"
+    const wchar_t* pName = requirement == PortSettings::kCameraMode ? L"CHASE" : requirement == PortSettings::kLighting ? L"DAY-NIGHT CYCLE"
                                                                   : (requirement == PortSettings::kControls ? L"TWIN STICK" : PortSettings::Name(requirement));
     PortSettings::Format(text, GTA2_COUNTOF(text), Translate(L"NEEDS %ls"), Translate(pName));
     Text(text, x, y, MenuFont());

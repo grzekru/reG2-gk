@@ -11,6 +11,8 @@ int sLeft;
 bool sLeftDown;
 int sRight;
 float sWheel;
+bool sTurning;
+float sTurnX;
 bool sCursorShown = true;
 } // namespace
 
@@ -19,6 +21,8 @@ void port_MouseEvent(const SDL_Event& e)
     switch (e.type)
     {
         case SDL_EVENT_MOUSE_MOTION:
+            if (sTurning && e.motion.which != SDL_TOUCH_MOUSEID)
+                sTurnX += e.motion.xrel;
             sX = e.motion.x;
             sY = e.motion.y;
             sMoved |= e.motion.xrel != 0 || e.motion.yrel != 0;
@@ -43,6 +47,7 @@ void port_MouseEvent(const SDL_Event& e)
             }
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
+            sTurnX = 0;
             sLeftDown = false;
             break;
         case SDL_EVENT_MOUSE_WHEEL:
@@ -102,6 +107,14 @@ bool port_MouseLeftDown()
     return sLeftDown;
 }
 
+// Events may span several draws or several game steps. Consume motion once.
+float port_TakeMouseTurn()
+{
+    const float dx = sTurnX;
+    sTurnX = 0;
+    return dx;
+}
+
 void port_MouseEndFrame()
 {
     sMoved = false;
@@ -117,8 +130,19 @@ void port_MouseEndFrame()
     }
     // TWIN STICK aims with the mouse: kept in the window, the HUD's reticle in place of the cursor.
     static bool sGrabbed;
-    const bool grab = port_GameRunning() && !port_MenuUsesMouse() && port_TwinStickAims();
+    const bool playing = port_GameRunning() && !port_MenuUsesMouse();
+    const bool turning = playing && !port_QuitMessageShown() && port_FootMouseTurn();
+    const bool grab = playing && (turning || port_TwinStickAims());
     SDL_Window* pWindow = port_MainSDLWindow();
+    if (turning != sTurning)
+    {
+        sTurnX = 0;
+        sTurning = turning;
+#if !defined(__EMSCRIPTEN__)
+        if (pWindow)
+            SDL_SetWindowRelativeMouseMode(pWindow, turning);
+#endif
+    }
     if (grab != sGrabbed && pWindow)
     {
         sGrabbed = grab;

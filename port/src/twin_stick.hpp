@@ -19,6 +19,7 @@ namespace PortTwinStick
 {
 // At the end of Player::DoPedControlInputs.
 void PedControls(Player* pPlayer, Ped* pPed);
+Ang16 ClassicTurn(const Ped* ped, Ang16 input);
 // At the start of Char::UpdateWalking: true if this step walks along the move, the facing to end with in *pFacing.
 bool Walk(Char* pChar, Ang16* pFacing);
 // In Char::Update, after the velocity along the facing: the walk's velocity is along its own direction, as

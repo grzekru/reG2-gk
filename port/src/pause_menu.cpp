@@ -447,6 +447,18 @@ bool HandleKey(s32 action, Player* pPlayer)
             sStationPending = sStationPending || gSound_obj.mRadioStationChangeMode != 0;
             return true;
         }
+#if defined(GTA2_PORT_SDL)
+        const bool tiltKey = action == DIK_LBRACKET || action == DIK_RBRACKET;
+        if ((action == DIK_V || (tiltKey && PortSettings::ChaseCamera())) && !KeyBound(action) &&
+            !pPlayer->mShowQuitMessage && pPlayer->IsUser() && !gInputRecorder.IsPlayingBack() && !PortSaves::Replaying())
+        {
+            if (tiltKey)
+                PortSettings::Change(PortSettings::kCameraTilt, action == DIK_RBRACKET ? 1 : -1);
+            else
+                PortSettings::ToggleChase();
+            return true;
+        }
+#endif
         // Match the map's +/- keys. The debug controls already use the keypad pair.
         const bool zoomIn = action == DIK_EQUALS || (action == DIK_ADD && !bDo_debug_keys);
         const bool zoomOut = action == DIK_MINUS || (action == DIK_SUBTRACT && !bDo_debug_keys);

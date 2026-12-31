@@ -69,6 +69,10 @@ enum Id
     kCarNames,
     kMissionHints,
     kDubbingVolume,
+    kCameraMode,
+    kCameraTilt,
+    kFootTurnSpeed,
+    kMouseTurn,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -80,6 +84,7 @@ enum Id
     kViewGroup,
     kHudGroup,
     kTouchGroup,
+    kOnFootGroup,
     kGroupsEnd,
 };
 
@@ -88,6 +93,8 @@ extern const Id kGameSettings[];
 extern const s32 kNumGameSettings;
 extern const Id kGraphicsSettings[];
 extern const s32 kNumGraphicsSettings;
+extern const Id kCameraSettings[];
+extern const s32 kNumCameraSettings;
 extern const Id kDisplaySettings[];
 extern const s32 kNumDisplaySettings;
 extern const Id kSoundSettings[];
@@ -162,6 +169,11 @@ s32 MinimapSkin();
 
 // CONTROLS: TWIN STICK moves and aims apart on foot (twin_stick.hpp).
 bool TwinStick();
+bool ChaseCamera();
+void ToggleChase();
+s32 CameraTilt();
+s32 FootTurnSpeed();
+bool MouseTurn();
 // AIM CAMERA: with TWIN STICK, the view leads along the aim.
 bool AimCamera();
 // STRAFE ANIMATION: with TWIN STICK, the legs follow the walk rather than the aim.

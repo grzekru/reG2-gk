@@ -14,6 +14,7 @@
 #include "../port/src/frame_loop.hpp"
 #include "../port/src/twin_stick.hpp"
 #include "../port/src/minimap.hpp"
+#include "../port/src/view.hpp"
 #endif
 #include "hud_message_priority.hpp"
 #include "hud_brief_priority.hpp"
@@ -253,7 +254,15 @@ void Hud_UnderRoofArrowMarker::Draw()
         Player* pPlayer = gGame_0x40->mLocalPlayer;
         Camera* pCam = pPlayer->get_camera();
 
+#if defined(GTA2_PORT)
+        Fix16 x = mScreenX, y = mScreenY;
+        Ang16 rotation = mRotation;
+        if (PortView::Chasing())
+            PortView::TransformMarker(x, y, rotation);
+        DrawFigure(sprite_types_enum::user_6, 0, x, y, rotation, pCam->mUiScale, palette_type, 0, 1, 14, true);
+#else
         DrawFigure(sprite_types_enum::user_6, 0, mScreenX, mScreenY, mRotation, pCam->mUiScale, palette_type, 0, 1, 14, true);
+#endif
     }
 }
 
@@ -995,11 +1004,15 @@ void Hud_Arrow::DrawArrow()
             {
                 arrow_palette_type = arrow_type;
             }
+            Fix16 x = mScreenPosX, y = mScreenPosY;
+            Ang16 rotation = mRotation;
+            if (PortView::Chasing())
+                PortView::TransformMarker(x, y, rotation);
             DrawFigure(sprite_types_enum::user_6,
                        (s16)arrow_sprite,
-                       mScreenPosX,
-                       mScreenPosY,
-                       mRotation,
+                       x,
+                       y,
+                       rotation,
                        pCam->mUiScale,
                        arrow_palette_type,
                        (s16)arrow_remap,
@@ -1047,9 +1060,15 @@ void Hud_Arrow::DrawArrow()
 
             DrawFigure(sprite_types_enum::user_6,
                        colour_related + 8,
+#if defined(GTA2_PORT)
+                       x,
+                       y,
+                       rotation,
+#else
                        mScreenPosX,
                        mScreenPosY,
                        mRotation,
+#endif
                        pCam->mUiScale,
                        palette_type,
                        0,

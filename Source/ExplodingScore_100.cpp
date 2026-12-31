@@ -7,6 +7,7 @@
 #if defined(GTA2_PORT)
 // Port: frames drawn between logic steps (FRAME LIMIT above 30 ORIGINAL).
 #include "../port/src/frame_loop.hpp"
+#include "../port/src/view.hpp"
 #endif
 
 DEFINE_GLOBAL(ExplodingScorePool*, gExplodingScorePool, 0x702F34);
@@ -249,6 +250,21 @@ void ExplodingScore::InitScore(Fix16 xpos, Fix16 ypos, Fix16 zpos, u32 score)
     this->mYOffsetMult = 1;
 }
 
+#if defined(GTA2_PORT)
+static void ProjectScore(Camera* camera, Fix16 x, Fix16 y, Fix16 z, Fix16& screenX, Fix16& screenY)
+{
+    if (!PortView::Chasing())
+    {
+        camera->ProjectWorldToScreen_4B90E0(x, y, z, &screenX, &screenY);
+        return;
+    }
+    f32 sx, sy;
+    PortView::GroundToScreen(x.ToFloat(), y.ToFloat(), z.ToFloat(), &sx, &sy);
+    screenX = Fix16(sx);
+    screenY = Fix16(sy);
+}
+#endif
+
 MATCH_FUNC(0x596c90)
 void ExplodingScore::DrawNumbers()
 {
@@ -261,8 +277,10 @@ void ExplodingScore::DrawNumbers()
     // Port: FRAME LIMIT above 30 draws between logic steps; the pull towards the screen's centre advances once per
     // step, however often the score is drawn.
     PortFrameLoop::StepLocked<Fix16> keep(mX, mY);
-#endif
+    ProjectScore(pCamera, mX, mY, mZ, screen_x, screen_y);
+#else
     pCamera->ProjectWorldToScreen_4B90E0(mX, mY, mZ, &screen_x, &screen_y);
+#endif
 #if defined(GTA2_PORT)
     // Port: the original's middle half of the screen and pull, in 640x480 pixels; scaled to the real screen, or
     // above 640x480 the scores jump to the top left.
@@ -426,7 +444,11 @@ void ExplodingScore::DrawSingleNumber(s32 number_to_draw, s32 xpos_sub)
             break;
     }
 
+#if defined(GTA2_PORT)
+    ProjectScore(pCam, mX, mY, mZ, proj_x, proj_y);
+#else
     pCam->ProjectWorldToScreen_4B90E0(mX, mY, mZ, &proj_x, &proj_y);
+#endif
 
     Fix16 base_scale;
     s32 x_off;

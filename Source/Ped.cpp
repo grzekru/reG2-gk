@@ -1543,7 +1543,11 @@ bool Ped::AllocCharB4(Fix16 xpos, Fix16 ypos, Fix16 zpos)
 MATCH_FUNC(0x45c900)
 Ang16 Ped::GetTurnSpeed() const
 {
+#if defined(GTA2_PORT_SDL)
+    return PortTwinStick::ClassicTurn(this, mPlayer->mTurnSpeed);
+#else
     return mPlayer->mTurnSpeed;
+#endif
 }
 
 MATCH_FUNC(0x45c920)

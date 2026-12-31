@@ -1,5 +1,6 @@
 // gbh_* render API on top of IRenderer. Logic ported from GTA2Hax d3ddll.cpp; portable C++.
 #include "gbh_api.hpp"
+#include "chase_view.hpp"
 #include "port_exports.hpp"
 #include "cmdlog.hpp"
 #include "renderer.hpp"
@@ -712,14 +713,27 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     {
         ExpandShadow(pVerts);
     }
+    // Keep vertices shared by adjacent blocks in their original coordinates.
+    Vert projected[4];
+    Vert* screen = pVerts;
+    if (gChaseView)
+    {
+        screen = projected;
+        for (s32 i = 0; i < count; ++i)
+        {
+            screen[i].x = pVerts[i].x;
+            screen[i].y = pVerts[i].y;
+            screen[i].z = pVerts[i].z * gChaseView->Project(screen[i].x, screen[i].y);
+        }
+    }
     // As the original: skip primitives entirely outside the gbh_SetWindow rectangle.
-    f32 minX = pVerts[0].x, maxX = minX, minY = pVerts[0].y, maxY = minY;
+    f32 minX = screen[0].x, maxX = minX, minY = screen[0].y, maxY = minY;
     for (s32 i = 1; i < count; i++)
     {
-        minX = pVerts[i].x < minX ? pVerts[i].x : minX;
-        maxX = pVerts[i].x > maxX ? pVerts[i].x : maxX;
-        minY = pVerts[i].y < minY ? pVerts[i].y : minY;
-        maxY = pVerts[i].y > maxY ? pVerts[i].y : maxY;
+        minX = screen[i].x < minX ? screen[i].x : minX;
+        maxX = screen[i].x > maxX ? screen[i].x : maxX;
+        minY = screen[i].y < minY ? screen[i].y : minY;
+        maxY = screen[i].y > maxY ? screen[i].y : maxY;
     }
     if (!(flags & FLAG_INTERNAL_BLIT) && (minX > gWindow[2] || maxX < gWindow[0] || minY > gWindow[3] || maxY < gWindow[1]))
     {
@@ -884,9 +898,9 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     RVertex rv[4];
     for (s32 i = 0; i < count; i++)
     {
-        rv[i].x = pVerts[i].x;
-        rv[i].y = pVerts[i].y;
-        rv[i].rhw = pVerts[i].z;
+        rv[i].x = screen[i].x;
+        rv[i].y = screen[i].y;
+        rv[i].rhw = screen[i].z;
         rv[i].rgba = ArgbToRgba(pVerts[i].diff);
         rv[i].u = pVerts[i].u * scaleU;
         rv[i].v = pVerts[i].v * scaleV;

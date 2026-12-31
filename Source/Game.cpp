@@ -77,6 +77,7 @@
 #include "../port/src/rumble.hpp"
 // Port: HEAT HAZE over fires (Draw).
 #include "../port/src/heat_haze.hpp"
+#include "../port/src/view.hpp"
 // Port: TWIN STICK split frames freed with the game's palettes (FreeSplits).
 #include "../port/src/twin_stick.hpp"
 // Port: the effects' state dropped with the game (EndGame).
@@ -484,7 +485,9 @@ void Game::Draw()
 
 #if defined(GTA2_PORT)
     // Port: HEAT HAZE over fires and blasts, on the world but not on the HUD.
-    PortHeatHaze::Draw();
+    PortView::EndWorld();
+    if (!PortView::Chasing())
+        PortHeatHaze::Draw();
 #endif
 
     if (!bExplodingScoresOff)

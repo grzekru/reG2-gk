@@ -65,6 +65,9 @@ const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
                             kDayLength, kStartTime, kClock,
 #endif
 };
+const Id kCameraSettings[] = {kViewGroup, kCameraMode, kCameraTilt, kZoom, kCarZoom,
+                              kOnFootGroup, kFootTurnSpeed, kMouseTurn};
+const s32 kNumCameraSettings = GTA2_COUNTOF_S(kCameraSettings);
 const s32 kNumGameSettings = sizeof(kGameSettings) / sizeof(kGameSettings[0]);
 #if defined(GTA2_PORT_SDL)
 const Id kGraphicsSettings[] = {kPreset,
@@ -73,16 +76,16 @@ const Id kGraphicsSettings[] = {kPreset,
 // On the web the page owns full screen, there are no display modes, the frames follow the browser's and
 // there is no OpenAL for 3D sound.
 #if defined(__EMSCRIPTEN__)
-const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea,
+const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kFrameLimit, kShowFps, kViewGroup, kBrightness, kHudGroup, kHudScale, kSafeArea,
                                kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps, kGpsDistance, kLocationNames, kCarNames, kMissionHints};
 #elif defined(__ANDROID__)
 // Android: always full screen at the display's mode, and no OpenAL for 3D sound.
-const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera,
+const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness,
                                kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps, kGpsDistance, kLocationNames, kCarNames, kMissionHints,
                                kTouchGroup, kTouchControls, kTouchSize, kTouchOpacity};
 #else
 const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectRatio, kVsync, kFrameLimit, kShowFps,
-                               kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin,
+                               kViewGroup, kBrightness, kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin,
                                kMinimapOnly, kGps, kStreetGps, kGpsDistance, kLocationNames, kCarNames, kMissionHints};
 #endif
 #else
@@ -106,8 +109,9 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET", L"NO RESPECT REQUIRED", L"GPS DISTANCE", L"LOCATION NAMES", L"CAR NAMES", L"MISSION HINTS", L"DUBBING"};
-const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET", L"NO RESPECT REQUIRED", L"GPS DISTANCE", L"LOCATION NAMES", L"CAR NAMES", L"MISSION HINTS", L"DUBBING",
+                                       L"CAMERA MODE", L"TILT", L"TURN SPEED", L"MOUSE TURN"};
+const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ON FOOT"};
 
 struct Language
 {
@@ -380,6 +384,18 @@ const Translation kTranslations[] = {
     {L"TRUE COLOUR", NULL, "r2_169", {L"VRAIES COULEURS", L"ECHTFARBEN", L"COLORI REALI", L"COLOR REAL"}},
     {L"PIXEL LIGHTING", NULL, "r2_170", {L"ECLAIRAGE PIXEL", L"PIXEL-LICHT", L"LUCE PER PIXEL", L"LUZ POR PÍXEL"}},
     {L"CAR HEADLIGHTS", NULL, "r2_171", {L"PHARES", L"SCHEINWERFER", L"FARI", L"FAROS"}},
+    {L"CAMERA", NULL, "r2_344", {}},
+    {L"CAMERA MODE", NULL, "r2_345", {}},
+    {L"OVERHEAD", NULL, "r2_346", {}},
+    {L"CHASE", NULL, "r2_347", {}},
+    {L"TILT", NULL, "r2_348", {}},
+    {L"ON FOOT", NULL, "r2_349", {}},
+    {L"TURN SPEED", NULL, "r2_350", {}},
+    {L"MOUSE TURN", NULL, "r2_351", {}},
+    {L"SWITCH BETWEEN OVERHEAD AND CHASE VIEW WITH V", NULL, "r2_352", {}},
+    {L"ANGLE FROM VERTICAL IN DEGREES. DEFAULT 32", NULL, "r2_353", {}},
+    {L"TURN SPEED ON FOOT IN PERCENT. DEFAULT 100", NULL, "r2_354", {}},
+    {L"MOVE THE MOUSE LEFT OR RIGHT TO TURN ON FOOT", NULL, "r2_355", {}},
     {L"CAMERA ZOOM", NULL, "r2_172", {L"ZOOM CAMERA", L"KAMERAZOOM", L"ZOOM CAMERA", L"ZOOM CÁMARA"}},
     {L"CAR ZOOM", NULL, "r2_173", {L"ZOOM VOITURE", L"FAHRZEUGZOOM", L"ZOOM VEICOLO", L"ZOOM COCHE"}},
     {L"VEHICLE ZOOM. LOWER VALUES SHOW MORE OF THE ROAD", NULL, "r2_174",
@@ -744,6 +760,14 @@ const char* ScreenName(Id id)
             return "port_minimap_only";
         case kMinimapSkin:
             return "port_minimap_skin";
+        case kCameraMode:
+            return "port_chase_camera";
+        case kCameraTilt:
+            return "port_camera_tilt";
+        case kFootTurnSpeed:
+            return "port_foot_turn_speed";
+        case kMouseTurn:
+            return "port_mouse_turn";
         case kCarCamera:
             return "port_car_camera";
         case kCarZoom:
@@ -783,7 +807,9 @@ s32 ScreenDefault(Id id)
         return DefaultHudScale();
     }
 #endif
-    if (id == kHudScale || id == kTouchSize)
+    if (id == kCameraTilt)
+        return 32;
+    if (id == kHudScale || id == kTouchSize || id == kFootTurnSpeed)
     {
         return 100;
     }
@@ -1408,6 +1434,8 @@ Id Requirement(Id id)
     {
         return kLighting;
     }
+    if (id == kCameraTilt)
+        return kCameraMode;
     if (id == kMinimapOnly || id == kMinimapSkin)
     {
         return kMinimap;
@@ -1443,6 +1471,38 @@ s32 StartTime()
 bool Clock()
 {
     return DayNightCycle() && Screen(kClock) != 0;
+}
+
+constexpr s32 kMaxTilt = 45;
+constexpr s32 kMinTurnSpeed = 25;
+constexpr s32 kMaxTurnSpeed = 200;
+constexpr s32 kTurnIncrement = 5;
+
+bool ChaseCamera()
+{
+    return Screen(kCameraMode) != 0;
+}
+
+// Keep the previous overhead behaviour when V switches to the chase view.
+// Both registry keys predate the unified mode selector.
+void ToggleChase()
+{
+    gRegistry.Set_Screen_Setting(ScreenName(kCameraMode), ChaseCamera() ? 0 : 1);
+}
+
+s32 CameraTilt()
+{
+    return Clamp(Screen(kCameraTilt), 0, kMaxTilt);
+}
+
+s32 FootTurnSpeed()
+{
+    return Clamp(Screen(kFootTurnSpeed), kMinTurnSpeed, kMaxTurnSpeed) / kTurnIncrement * kTurnIncrement;
+}
+
+bool MouseTurn()
+{
+    return Screen(kMouseTurn) != 0;
 }
 
 bool TwinStick()
@@ -1643,8 +1703,18 @@ const wchar_t* Help(Id id)
                               : L"THE GAME'S ARROWS AS ALWAYS, WITH THE MINIMAP";
         case kMinimapSkin:
             return MinimapSkin() ? L"A PLAIN ROUND RADAR, AS IN GTA3" : L"A POLICE SCANNER IN THE STYLE OF THE HUD";
+        case kCameraTilt:
+            return L"ANGLE FROM VERTICAL IN DEGREES. DEFAULT 32";
+        case kFootTurnSpeed:
+            return L"TURN SPEED ON FOOT IN PERCENT. DEFAULT 100";
+        case kMouseTurn:
+            return L"MOVE THE MOUSE LEFT OR RIGHT TO TURN ON FOOT";
         case kCarZoom:
             return L"VEHICLE ZOOM. LOWER VALUES SHOW MORE OF THE ROAD";
+        case kCameraMode:
+            if (ChaseCamera())
+                return L"SWITCH BETWEEN OVERHEAD AND CHASE VIEW WITH V";
+            [[fallthrough]];
         case kCarCamera:
         {
             static const wchar_t* const kHelp[] = {L"THE VIEW LOOKS AHEAD OF THE CAR AND RISES WITH SPEED",
@@ -1760,6 +1830,16 @@ bool Range(Id id, s32* pMin, s32* pMax, s32* pValue)
             *pMin = 0;
             *pMax = kMaxBloom;
             *pValue = Clamp(Screen(id), 0, kMaxBloom);
+            return true;
+        case kCameraTilt:
+            *pMin = 0;
+            *pMax = kMaxTilt;
+            *pValue = CameraTilt();
+            return true;
+        case kFootTurnSpeed:
+            *pMin = kMinTurnSpeed / kTurnIncrement;
+            *pMax = kMaxTurnSpeed / kTurnIncrement;
+            *pValue = FootTurnSpeed() / kTurnIncrement;
             return true;
         case kZoom:
             *pMin = kMinZoom;
@@ -1896,6 +1976,15 @@ void Value(Id id, wchar_t* pOut)
             break;
         case kStartTime:
             swprintf(pOut, L"%d:00", StartTime());
+            break;
+        case kCameraMode:
+            Format(pOut, kValueLength, L"%ls", Translate(ChaseCamera() ? L"CHASE" : kCarCameras[CarCamera()]));
+            break;
+        case kCameraTilt:
+            swprintf(pOut, L"%d", CameraTilt());
+            break;
+        case kFootTurnSpeed:
+            swprintf(pOut, L"%d%%", FootTurnSpeed());
             break;
         case kZoom:
             swprintf(pOut, L"%d", Zoom());
@@ -2105,6 +2194,7 @@ void Change(Id id, s32 delta)
             break;
         case kHeadlights:
         case kLightEffects:
+        case kMouseTurn:
         case kClock:
         case kAimCamera:
         case kStrafeAnimation:
@@ -2197,6 +2287,22 @@ void Change(Id id, s32 delta)
             }
             break;
 #endif
+        case kCameraMode:
+        {
+            const s32 current = ChaseCamera() ? kNumCarCameras : CarCamera();
+            const s32 next = Wrap(current + delta, kNumCarCameras + 1);
+            if (next != kNumCarCameras)
+                gRegistry.Set_Screen_Setting(ScreenName(kCarCamera), next);
+            if ((current == kNumCarCameras) != (next == kNumCarCameras))
+                ToggleChase();
+            break;
+        }
+        case kCameraTilt:
+            gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(CameraTilt() + delta, 0, kMaxTilt));
+            break;
+        case kFootTurnSpeed:
+            gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(FootTurnSpeed() + delta * kTurnIncrement, kMinTurnSpeed, kMaxTurnSpeed));
+            break;
         case kZoom:
             SetZoom(Zoom() + delta);
             gRegistry.Set_Screen_Setting(ScreenName(id), sZoom);
@@ -2280,7 +2386,10 @@ void PortSetNetworkCameraZoom(s32 step)
 // The camera decides where traffic spawns: a network game's ends and a replay's recording must have the same.
 s32 PortCarCamera()
 {
-    return bStartNetworkGame || PortSaves::Replaying() ? kPortCarCameraOriginal : PortSettings::CarCamera();
+    if (bStartNetworkGame || PortSaves::Replaying())
+        return kPortCarCameraOriginal;
+    // The chase eye follows the car itself. Only the smooth speed lift applies.
+    return PortSettings::ChaseCamera() ? kPortCarCameraCentred : PortSettings::CarCamera();
 }
 
 Fix16 PortCarCameraZoom(Fix16 zoom)
