@@ -1,11 +1,21 @@
 # reG2-gk
 
-A fork of [reG2](https://github.com/reG2-project/reG2) developed with **Linux** in mind.
-Hear 1,251 lines of English dialogue across Downtown, Residential and Industrial. Plan routes on foot or by car, including rooftop jumps and safe drops. Start or replay missions from the pause menu, get short hints during jobs, and track missing GTA2 tokens and Kill Frenzy challenges across all three districts.
+A Linux-focused fork of [reG2](https://github.com/reG2-project/reG2) with **full English dubbing for all three districts**. Hear 1,251 lines of dialogue in Downtown, Residential and Industrial, with a distinct voice for every gang boss.
+
+Follow GPS routes on foot or by car, jump across rooftops and replay missions from the pause menu. Track down hidden Wang Cars, GTA2 tokens and Kill Frenzy challenges.
 
 Built and tested on Linux x86-64. [Features](#features-and-changes) · [Screenshots](#screenshots) · [Build and run](#build-and-run-on-linux-x86-64)
 
 ## Features and changes
+
+### Full English dubbing
+
+Every single-player mission features English voice acting generated with ElevenLabs v4. Gang bosses call in jobs, react to arrests and comment on your performance. Subtitles follow the dialogue, including when you replay a message.
+
+- **1,251 lines of dialogue** across [Downtown](voices/wil/en/) (390), [Residential](voices/ste/en/) (338) and [Industrial](voices/bil/en/) (523).
+- **Offline playback** works out of the box on Linux. The build copies the [voice packs](docs/voice-packs.md) beside the executable.
+- **Options → Sound → Dubbing** adjusts voice volume independently. Music and effects fade to 20% during speech, then return to their previous levels. Set Dubbing to 0 for subtitles only.
+- **Uninterrupted mission endings** let you hear the last line in Downtown while the pink exit marker stays visible.
 
 ### Missions and challenges
 
@@ -15,9 +25,6 @@ Built and tested on Linux x86-64. [Features](#features-and-changes) · [Screensh
 - **Collection autosaves** save your district progress after the 50th GTA2 token or the eighth Wang car, even with no hunt active. With **Autosave** enabled, wait for the saving indicator while on solid ground or stopped in a car.
 - **Esc → Missions → Kill Frenzy Hunt** guides you to the nearest available skull or challenge vehicle. The arrow pauses during the challenge and moves on after a win. Each district has 20 challenges. Failed attempts respawn during the hunt, even with **Frenzy Respawn** off. Leave the area to let a vehicle return. Earlier failures already locked in a save stay unavailable. Choose **Stop Frenzy Hunt**, start the token hunt or set a waypoint to stop tracking.
 - **No Respect Required** under **Options → Game → Difficulty** lets you accept gang phone jobs at any respect level in single player. It defaults to on. Gang attitudes, respect scores and mission order still apply.
-- **English dialogue** includes 1,251 lines recorded with ElevenLabs v4 across all three districts. Gang bosses have distinct voices, and subtitles follow the audio during calls, mission dialogue and replays. The Linux build copies the [recordings](voices/) beside the executable for offline playback. See [voice packs](docs/voice-packs.md) for installation and verification.
-- **Downtown exit** keeps the pink marker visible without interrupting mission dialogue with the exit reminder.
-- **Options → Sound → Dubbing** controls dialogue volume independently from sound effects and music. The default is 10 out of 10. During spoken lines, all other game audio fades to 20% of its usual level and returns smoothly when the line ends. Set Dubbing to 0 to keep the original subtitles and leave background audio unchanged.
 - **Options → Display → Mission Hints** shows a coloured mission title and the current objective in small text in the bottom-right corner. Some steps include an extra instruction, such as when to sound the horn or which guards to shoot. Vehicle objectives can show the model name, gang colours and roof emblem. Hints are on by default.
 - **Mission retry** fixes a pause menu crash that could occur before the first frame after reloading a checkpoint.
 
@@ -57,41 +64,73 @@ Built and tested on Linux x86-64. [Features](#features-and-changes) · [Screensh
 
 Select a screenshot to open it at full size.
 
-| City map | Map filters |
-| :---: | :---: |
-| [![GPS route through Downtown](docs/images/gk/city-map.png)](docs/images/gk/city-map.png) | [![Pickup and vehicle markers with category filters](docs/images/gk/map-icons.png)](docs/images/gk/map-icons.png) |
+**City map**
 
-| Search | Vehicle spawns |
-| :---: | :---: |
-| [![City map with markers filtered by name](docs/images/gk/map-search.png)](docs/images/gk/map-search.png) | [![Fixed spawn locations for emergency vehicles and tanks](docs/images/gk/vehicles.png)](docs/images/gk/vehicles.png) |
+<a href="docs/images/gk/city-map.png"><img src="docs/images/gk/city-map.png" alt="GPS route through Downtown" width="100%"></a>
 
-| Driving over Funabashi Bridge | Walking in Downtown |
-| :---: | :---: |
-| [![Turquoise arrows on the bridge deck](docs/images/gk/bridge.png)](docs/images/gk/bridge.png) | [![Yellow pavement arrows and the matching minimap route](docs/images/gk/footpath.png)](docs/images/gk/footpath.png) |
+**Map filters**
 
-| Diagonal walking | Rooftop jumps |
-| :---: | :---: |
-| [![Diagonal arrows across open ground](docs/images/gk/diagonal.png)](docs/images/gk/diagonal.png) | [![Double arrows at the takeoff point](docs/images/gk/jump.png)](docs/images/gk/jump.png) |
+<a href="docs/images/gk/map-icons.png"><img src="docs/images/gk/map-icons.png" alt="Pickup and vehicle markers with category filters" width="100%"></a>
 
-| Car jumps | Ledge drops |
-| :---: | :---: |
-| [![A driving route across a gap](docs/images/gk/car-jump.png)](docs/images/gk/car-jump.png) | [![A pedestrian descent to a lower level](docs/images/gk/drop.png)](docs/images/gk/drop.png) |
+**Search**
 
-| Xenoton walkway | Distance and token progress |
-| :---: | :---: |
-| [![Two added tiles between the rooftops](docs/images/gk/xenoton.png)](docs/images/gk/xenoton.png) | [![GPS distance and token pickup counter](docs/images/gk/distance.png)](docs/images/gk/distance.png) |
+<a href="docs/images/gk/map-search.png"><img src="docs/images/gk/map-search.png" alt="City map with markers filtered by name" width="100%"></a>
 
-| Available missions | Mission replay |
-| :---: | :---: |
-| [![Downtown phone jobs and token hunt](docs/images/gk/missions.png)](docs/images/gk/missions.png) | [![Completed jobs grouped by gang](docs/images/gk/replay.png)](docs/images/gk/replay.png) |
+**Vehicle spawns**
 
-| Mission hints | Kill Frenzy Hunt |
-| :---: | :---: |
-| [![Cop Car Crush! with the current objective and vehicle](docs/images/gk/mission-hints.png)](docs/images/gk/mission-hints.png) | [![Guidance to a Kill Frenzy challenge](docs/images/gk/frenzy.png)](docs/images/gk/frenzy.png) |
+<a href="docs/images/gk/vehicles.png"><img src="docs/images/gk/vehicles.png" alt="Fixed spawn locations for emergency vehicles and tanks" width="100%"></a>
+
+**Driving over Funabashi Bridge**
+
+<a href="docs/images/gk/bridge.png"><img src="docs/images/gk/bridge.png" alt="Turquoise arrows on the bridge deck" width="100%"></a>
+
+**Walking in Downtown**
+
+<a href="docs/images/gk/footpath.png"><img src="docs/images/gk/footpath.png" alt="Yellow pavement arrows and the matching minimap route" width="100%"></a>
+
+**Diagonal walking**
+
+<a href="docs/images/gk/diagonal.png"><img src="docs/images/gk/diagonal.png" alt="Diagonal arrows across open ground" width="100%"></a>
+
+**Rooftop jumps**
+
+<a href="docs/images/gk/jump.png"><img src="docs/images/gk/jump.png" alt="Double arrows at the takeoff point" width="100%"></a>
+
+**Car jumps**
+
+<a href="docs/images/gk/car-jump.png"><img src="docs/images/gk/car-jump.png" alt="A driving route across a gap" width="100%"></a>
+
+**Ledge drops**
+
+<a href="docs/images/gk/drop.png"><img src="docs/images/gk/drop.png" alt="A pedestrian descent to a lower level" width="100%"></a>
+
+**Xenoton walkway**
+
+<a href="docs/images/gk/xenoton.png"><img src="docs/images/gk/xenoton.png" alt="Two added tiles between the rooftops" width="100%"></a>
+
+**Distance and token progress**
+
+<a href="docs/images/gk/distance.png"><img src="docs/images/gk/distance.png" alt="GPS distance and token pickup counter" width="100%"></a>
+
+**Available missions**
+
+<a href="docs/images/gk/missions.png"><img src="docs/images/gk/missions.png" alt="Downtown phone jobs and token hunt" width="100%"></a>
+
+**Mission replay**
+
+<a href="docs/images/gk/replay.png"><img src="docs/images/gk/replay.png" alt="Completed jobs grouped by gang" width="100%"></a>
+
+**Mission hints**
+
+<a href="docs/images/gk/mission-hints.png"><img src="docs/images/gk/mission-hints.png" alt="Cop Car Crush! with the current objective and vehicle" width="100%"></a>
+
+**Kill Frenzy Hunt**
+
+<a href="docs/images/gk/frenzy.png"><img src="docs/images/gk/frenzy.png" alt="Guidance to a Kill Frenzy challenge" width="100%"></a>
 
 **Display options**
 
-[![GPS Map, GPS Street and GPS Distance switches](docs/images/gk/settings.png)](docs/images/gk/settings.png)
+<a href="docs/images/gk/settings.png"><img src="docs/images/gk/settings.png" alt="GPS Map, GPS Street and GPS Distance switches" width="100%"></a>
 
 ## Build and run on Linux x86-64
 
