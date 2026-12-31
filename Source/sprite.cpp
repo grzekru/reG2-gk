@@ -104,7 +104,7 @@ static inline void __stdcall SaveUnprojectedVertex(f32 xCoord, f32 yCoord, f32 z
 static inline void ProjectWorldPointToScreen(Fix16_Point& point, Vert* pVert, Fix16 zpos)
 {
     SaveUnprojectedVertex(point.x.ToFloat(), point.y.ToFloat(), zpos.ToFloat(), pVert);
-    pVert->z = static_cast<f32>(1.0 / (gViewCamera->mCurPos.mZ.ToFloat() + (8.0 - zpos.ToFloat())));
+    pVert->z = static_cast<f32>(1.0 / (gViewCamera->ProjectionZ().ToFloat() + (8.0 - zpos.ToFloat())));
     pVert->x = ((((gViewCamera->mScreenScale.x.ToFloat())) * (((point.x.ToFloat()) - (gViewCamera->mCurPos.mX.ToFloat())))) * (pVert->z)) +
         static_cast<u32>(gViewCamera->mScreenPxCenterX);
     pVert->y = (((((gViewCamera->mScreenScale.x.ToFloat())) * ((point.y.ToFloat() - (gViewCamera->mCurPos.mY.ToFloat())))) * (pVert->z)) +
@@ -122,7 +122,7 @@ static inline f32 Fix16ToFloat_Paren(const Fix16& v)
 static inline void ProjectWorldPointToScreen_First_4BA4D0(Fix16_Point& point, Vert* pVert, Fix16 zpos)
 {
     SaveUnprojectedVertex((Fix16ToFloat_Paren(point.x)), (point.y.ToFloat()), zpos.ToFloat(), pVert);
-    pVert->z = static_cast<f32>(1.0 / (gViewCamera->mCurPos.mZ.ToFloat() + (8.0 - zpos.ToFloat())));
+    pVert->z = static_cast<f32>(1.0 / (gViewCamera->ProjectionZ().ToFloat() + (8.0 - zpos.ToFloat())));
     pVert->x = ((((gViewCamera->mScreenScale.x.ToFloat())) * (((point.x.ToFloat()) - (gViewCamera->mCurPos.mX.ToFloat())))) * (pVert->z)) +
         static_cast<u32>(gViewCamera->mScreenPxCenterX);
     pVert->y = ((gViewCamera->mScreenScale.x.ToFloat())) * ((point.y.ToFloat() - (gViewCamera->mCurPos.mY.ToFloat()))) * pVert->z +
@@ -1274,9 +1274,8 @@ void Sprite::Draw()
         memcpy(&pShadowVerts[3], &gSpriteVerts[3], sizeof(Vert));
 
 #if defined(GTA2_PORT)
-        // Port: the original's offset is 5 layout pixels; here at the screen's scale without HUD SCALE, and CAMERA
-        // ZOOM scales it with the view.
-        f32 shadow_offset = (PortCameraZoom(PortScreenUiScale()) * 5).ToFloat();
+        // Scale the shadow with the view currently drawn, including car entry and exit.
+        const f32 shadow_offset = (PortScreenUiScale() * gViewCamera->ViewZoomFactor() * 5).ToFloat();
 #else
         f32 shadow_offset = (gViewCamera->mUiScale * 5).ToFloat();
 #endif
@@ -2688,7 +2687,7 @@ void SpriteShape::DrawCollisionBox(Fix16 zpos)
 MATCH_FUNC(0x5A5690)
 EXPORT void __stdcall ProjectWorldToScreen(Fix16 x, Fix16 y, Fix16 z, Fix16* pOut1, Fix16* pOut2)
 {
-    z = kFP16One_7035C4 / ((kFP16Eight_7035E4 - z) + gViewCamera->mCurPos.mZ);
+    z = kFP16One_7035C4 / ((kFP16Eight_7035E4 - z) + gViewCamera->ProjectionZ());
     *pOut1 = (((x - gViewCamera->mCurPos.mX) * gViewCamera->mScreenScale.x) * z) +
         Fix16(gViewCamera->mScreenPxCenterX);
     *pOut2 = (((y - gViewCamera->mCurPos.mY) * gViewCamera->mScreenScale.x) * z) +
@@ -2700,7 +2699,7 @@ EXPORT void __stdcall ProjectWorldToScreen(Fix16 x, Fix16 y, Fix16 z, Fix16* pOu
 static inline void ProjectToScreen_5A5690(Fix16 x, Fix16 y, Fix16 z, Fix16* pOut1, Fix16* pOut2)
 {
     Fix16 scale;
-    scale = kFP16One_7035C4 / ((kFP16Eight_7035E4 - z) + gViewCamera->mCurPos.mZ);
+    scale = kFP16One_7035C4 / ((kFP16Eight_7035E4 - z) + gViewCamera->ProjectionZ());
     *pOut1 = (((x - gViewCamera->mCurPos.mX) * gViewCamera->mScreenScale.x) * scale) +
         Fix16(gViewCamera->mScreenPxCenterX);
     *pOut2 = (((y - gViewCamera->mCurPos.mY) * gViewCamera->mScreenScale.x) * scale) +

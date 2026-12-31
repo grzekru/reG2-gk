@@ -13,6 +13,9 @@ namespace PortMinimap
 {
 // A level has loaded: nothing of the last one's stays, its map is built.
 void Reset();
+#if defined(GTA2_PORT_SDL)
+bool CrossingTrack(int x, int y, int z, int vx, int vy);
+#endif
 
 int TokenTotal();
 int TokensCollected();

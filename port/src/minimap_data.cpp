@@ -791,6 +791,11 @@ void ReadGangColour(s32 arrowColour)
 }
 } // namespace
 
+bool CrossingTrack(int x, int y, int z, int vx, int vy)
+{
+    return sBuilt && sRoads.CrossingTrack(x, y, z, vx, vy);
+}
+
 Picture sPictures[kNumSlots][2];
 bool sWater[kMapBlocks][kMapBlocks];
 s8 sHeights[kMapBlocks][kMapBlocks];

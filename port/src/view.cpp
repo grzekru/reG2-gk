@@ -26,7 +26,7 @@ void BeginDraw()
     if (pPlayer)
     {
         const Camera& c = pPlayer->mViewCamera;
-        sProj = {ToF(c.mCurPos.mX), ToF(c.mCurPos.mY), ToF(c.mCurPos.mZ), ToF(c.mScreenScale.x),
+        sProj = {ToF(c.mCurPos.mX), ToF(c.mCurPos.mY), ToF(c.ProjectionZ()), ToF(c.mScreenScale.x),
                  static_cast<f32>(c.mScreenPxCenterX), static_cast<f32>(c.mScreenPxCenterY)};
     }
 }

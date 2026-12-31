@@ -12,6 +12,7 @@
 #if defined(GTA2_PORT)
 // Port: TWIN STICK's AIM CAMERA (UpdateFollowPedCamera).
 #include "../port/src/twin_stick.hpp"
+#include "winmain.hpp"
 #endif
 
 // Forward declarations: the functions below are in address order
@@ -122,6 +123,30 @@ bool Camera::IsSpriteTheCameraSubject(Sprite* pSprite) const
     }
     return false;
 }
+
+#if defined(GTA2_PORT)
+// Keep the lens at its original setting when pulling back. The logical
+// height still drives follow speed, traffic, sound and replay behaviour.
+Fix16 Camera::ProjectionZoom() const
+{
+    return mCurPos.mZoom < kDefaultZoom && !bStartNetworkGame && !PortReplaying() ? kDefaultZoom : mCurPos.mZoom;
+}
+
+Fix16 Camera::ProjectionZ() const
+{
+    // At rest the reference street is seven blocks below the camera.
+    // Preserve its framing while moving the eye away from the rooftops.
+    const Fix16 lens = ProjectionZoom();
+    if (lens == mCurPos.mZoom || mCurPos.mZoom <= kZero_676818)
+        return mCurPos.mZ;
+    return mCurPos.mZ + (lens - mCurPos.mZoom) * 7 / mCurPos.mZoom;
+}
+
+Fix16 Camera::ViewZoomFactor() const
+{
+    return mCurPos.mZoom / kDefaultZoom;
+}
+#endif
 
 MATCH_FUNC(0x435630)
 bool Camera::IsSpriteInView(Sprite* pSprite, s32 wide_view)
@@ -364,7 +389,18 @@ void Camera::ApplyCarVelocityCameraOffset(Car* pCar, Fix16* pOutX, Fix16* pOutY,
         {
             return;
         }
-        *pOutZ += speed;
+        // At wide zoom the fixed screen offset can move the target several blocks
+        // in one tick. Ease in both axes above the speed threshold and keep the
+        // look-ahead distance within the default view's world-space distance.
+        const bool wide = mCurPos.mZoom < kDefaultZoom && !bStartNetworkGame && !PortReplaying();
+        Fix16 follow = kOne_67681C;
+        // CENTRED uses the same speed curve at every manual zoom level.
+        // Crossing the default zoom must not change its target height.
+        if ((wide || carCamera == kPortCarCameraCentred) && speed < kFpOneAndHalf + Fix16(4))
+        {
+            follow = (speed - kFpOneAndHalf) / 4;
+        }
+        *pOutZ += speed * follow;
         if (carCamera == kPortCarCameraCentred)
         {
             return;
@@ -406,7 +442,11 @@ void Camera::ApplyCarVelocityCameraOffset(Car* pCar, Fix16* pOutX, Fix16* pOutY,
                 dist *= kOne_67681C - suspicion / 128;
             }
 
+#if defined(GTA2_PORT)
+            radius = dist * follow * (Fix16(8) - pCar->mCarSprite->mZpos + *pOutZ) / mScreenScale.y;
+#else
             radius = dist * (Fix16(8) - pCar->mCarSprite->mZpos + *pOutZ) / mScreenScale.y;
+#endif
             offset.FromPolar_41E210(radius, angle);
             *pOutX += offset.x;
             *pOutY += offset.y;
@@ -439,13 +479,13 @@ void Camera::UpdateBoundaries()
     // Port: widescreen. The original's 4:3 view spans the screen's width; a wider screen keeps the 4:3 view's height
     // and shows more on the sides, at the scale of a 4:3 screen of that height. CAMERA ZOOM scales it.
     const s32 width_4_3 = mScreenPxHeight * 4 / 3 < mScreenPxWidth ? mScreenPxHeight * 4 / 3 : mScreenPxWidth;
-    const Fix16 zoom = PortCameraZoom(mCurPos.mZoom);
+    const Fix16 zoom = ProjectionZoom();
     mScreenScale.x = Fix16(width_4_3) * zoom;
     mScreenScale.y = Fix16(640) * zoom;
 
-    Fix16 v = (kFpSeven_676838 + mCurPos.mZ) * (kOne_67681C / zoom) * kFpHalf_67671C;
+    Fix16 v = (kFpSeven_676838 + ProjectionZ()) * (kOne_67681C / zoom) * kFpHalf_67671C;
     const Fix16 v_4_3 = v;
-    v = v_4_3 * Fix16(mScreenPxWidth) / Fix16(width_4_3);
+    v = v_4_3 * (Fix16(mScreenPxWidth) / Fix16(width_4_3));
 #else
     mScreenScale.x = Fix16(mScreenPxWidth) * mCurPos.mZoom;
     mScreenScale.y = Fix16(640) * mCurPos.mZoom;
@@ -475,7 +515,7 @@ void Camera::UpdateBoundaries()
 
 #if defined(GTA2_PORT)
     // Port: widescreen, the view's half height from the 4:3 width above, not three quarters of the screen's width.
-    v = v_4_3 * Fix16(mScreenPxHeight) / Fix16(width_4_3);
+    v = v_4_3 * (Fix16(mScreenPxHeight) / Fix16(width_4_3));
 #else
     v *= kFpThreeQuarters_6768E0;
 #endif
@@ -692,6 +732,9 @@ void Camera::UpdateFollowCarCamera(Car* pCar)
 
         AccumulateSuspicionOnDriver(pCar);
         ApplyCarVelocityCameraOffset(pCar, &new_x, &new_y, &new_z);
+#if defined(GTA2_PORT)
+        zoom = PortCarCameraZoom(zoom);
+#endif
         SetPendingTarget(new_x, new_y, new_z, zoom);
     }
 }
@@ -738,11 +781,9 @@ void Camera::UpdateFollowPedCamera(Ped* pPed)
         }
         Camera::ApplyPanOffset(pPed, xpos, ypos, zposToUse);
 #if defined(GTA2_PORT)
-        // Port: CAR ZOOM, the zoom in a car.
-        if (pCar)
-        {
-            zoom = PortCarCameraZoom(zoom);
-        }
+        // Interpolate one absolute target. Neither view inherits the other
+        // view's zoom, even when switching vehicles at opposite limits.
+        zoom = pCar ? PortCarCameraZoom(zoom) : PortCameraZoom(zoom);
         // Port: TWIN STICK's AIM CAMERA moves the camera's target toward the aim on foot.
         PortTwinStick::AimCamera(this, pPed, xpos, ypos);
 #endif

@@ -48,6 +48,7 @@ Every single-player mission features English voice acting generated with ElevenL
 - **Remote control** centres the map and starts driving directions at the vehicle you control, including the RC taxi in Taxi Traitor Test! GPS returns to your character when remote control ends.
 - **Vehicle drops** can shorten a detour from a roof or bridge. GPS adds no penalty for dropping to a lower level. It checks the landing area for obstacles, traffic direction and room to drive straight before turning. There is no height limit for cars. Approach the edge slowly, as landing distance depends on speed.
 - **Walking routes** take the shortest survivable path, including diagonal steps across open ground and wide ramps. For a rooftop jump, take off at the front of the double arrow. At some corners the arrow sits off centre to help you clear a wall.
+- **Rail crossings** on foot can span up to four consecutive track tiles. GPS looks for a straight crossing with clear ground on both sides. Keep moving across the rails. Stopping on live rails can still electrocute you, and trains still pose a danger.
 - **Car jumps** can shorten a drive even when a continuous road route exists. GPS uses the length of the run-up and flight without adding a penalty for the number of jumps or the landing lane. GPS can prompt you to get a fast car, mark a run-up and count successive jumps. Selected routes also cover angled landings and tokens caught in midair.
 - **Ledge drops** let you take short downhill routes on foot. Double red arrows warn of a two-level drop that may cost health. GPS reserves 32 HP per two-level drop and requires at least 1 HP left after all drops on the route.
 - **Xenoton walkway** fixes the “Impossible Badge” bug in Residential by adding the two missing walkway tiles between the rooftops. You can now reach the token on foot. The original map file stays unchanged.
@@ -57,7 +58,7 @@ Every single-player mission features English voice acting generated with ElevenL
 
 ### Controls and defaults
 
-- **Camera zoom** in single player works on foot and in vehicles. Press **+** (or **=**) to zoom in and **−** to zoom out. The numeric keypad works too. Each press changes the saved Camera Zoom setting by one step. Custom bindings take priority.
+- **Camera zoom** in single player works on foot and in vehicles. Press **+** (or **=**) to zoom in and **−** to zoom out. The numeric keypad works too. Camera Zoom (on foot) and Car Zoom (in vehicles) are saved independently. Both range from −15 to +5. Zero restores the standard scale. Zooming out raises the camera while keeping the original field of view. Speed can still pull the camera back while driving. Custom bindings take priority.
 - **Classic controls** are the default in both Classic and Enhanced. Mouse aiming starts off. Select **Options → Controls → Twin Stick** to enable it.
 - **Existing settings** are preserved when you update the game.
 

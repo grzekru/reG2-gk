@@ -59,7 +59,7 @@ bool Draw(Sprite* pSprite, STexture* pTexture)
         world.z -= height;
         Vert& v = verts[i];
         v = gSpriteVerts[i];
-        v.z = 1.0f / (pCam->mCurPos.mZ.ToFloat() + 8.0f - world.z);
+        v.z = 1.0f / (pCam->ProjectionZ().ToFloat() + 8.0f - world.z);
         v.x = scale * (world.x - pCam->mCurPos.mX.ToFloat()) * v.z + static_cast<u32>(pCam->mScreenPxCenterX);
         v.y = scale * (world.y - pCam->mCurPos.mY.ToFloat()) * v.z + static_cast<u32>(pCam->mScreenPxCenterY);
         v.diff = 0xA0000000 | (blur << 16);

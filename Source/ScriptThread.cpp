@@ -7151,18 +7151,25 @@ void ScriptThread::PreExecOpCode()
             ScriptThread::Next(gBasePtr);
             return;
         }
-        // Downtown clears active dialogue immediately before its pink exit marker reminder.
-        // Skip both commands individually so the following LEVEL_END_ARROW2 still runs.
-        if ((pCmd->mType == SCRCMD_CLEAR_BRIEFS || pCmd->mType == SCRCMD_DISPLAY_BRIEF_NOW) &&
-            !bStartNetworkGame && !strcmp(gGameSession.GetScriptName(), "data\\wil.scr"))
+        // A district exit reminder must not replace the mission's final brief.
+        // Downtown clears the queue first. Keep the arrow, score checks and
+        // insufficient-cash warnings in all three scripts.
+        if (!bStartNetworkGame && (pCmd->mType == SCRCMD_DISPLAY_BRIEF_NOW || pCmd->mType == SCRCMD_DISPLAY_BRIEF ||
+                                   pCmd->mType == SCRCMD_CLEAR_BRIEFS))
         {
-            const SCR_CMD_HEADER* brief = pCmd->mType == SCRCMD_CLEAR_BRIEFS
-                                              ? gScriptManager->GetBasePointer(pCmd->mCmdNext)
-                                              : pCmd;
-            if (brief && brief->mType == SCRCMD_DISPLAY_BRIEF_NOW && static_cast<const SCR_TWO_PARAMS*>(brief)->mUnsigned1 == 1989)
+            const bool clear = pCmd->mType == SCRCMD_CLEAR_BRIEFS;
+            const SCR_CMD_HEADER* brief = clear ? gScriptManager->GetBasePointer(pCmd->mCmdNext) : pCmd;
+            if (brief && (brief->mType == SCRCMD_DISPLAY_BRIEF_NOW || brief->mType == SCRCMD_DISPLAY_BRIEF))
             {
-                ScriptThread::Next(pCmd);
-                return;
+                const u16 id = static_cast<const SCR_TWO_PARAMS*>(brief)->mUnsigned1;
+                const char* script = gGameSession.GetScriptName();
+                if ((id == 1989 && !strcmp(script, "data\\wil.scr")) ||
+                    (id == 2910 && !strcmp(script, "data\\ste.scr")) ||
+                    (id == 3752 && !strcmp(script, "data\\bil.scr")))
+                {
+                    ScriptThread::Next(pCmd);
+                    return;
+                }
             }
         }
 #endif

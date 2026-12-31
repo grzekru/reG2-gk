@@ -176,6 +176,46 @@ class RoadMap
         return -1;
     }
 
+    // A crossing is a single foot edge between two banks. Never turn,
+    // park or end a route on a live rail. Count both ways so the same
+    // test applies to a player already partway across.
+    int TrackExit(int x, int y, int z, int dx, int dy) const
+    {
+        if (z < 0 || z >= 8 || x < 0 || x >= width || y < 0 || y >= width ||
+            index[z * area + y * width + x] != track)
+            return -1;
+
+        const unsigned forward = dx < 0 ? 1u : dx > 0 ? 2u : dy < 0 ? 4u : 8u;
+        const unsigned back = ((forward & 5u) << 1) | ((forward & 10u) >> 1);
+        int tiles = 1;
+        for (int sign : {-1, 1})
+        {
+            int u = x, v = y;
+            for (;;)
+            {
+                const int at = z * area + v * width + u;
+                if (z < 7 && (index[at + area] != empty || (faces[at + area] & (forward | back))))
+                    return -1;
+                u += sign * dx;
+                v += sign * dy;
+                if (u < 0 || u >= width || v < 0 || v >= width)
+                    return -1;
+                const int id = index[z * area + v * width + u];
+                if (id != track)
+                {
+                    if (id < 0 || nodes[id].height != z + 1 || (nodes[id].walls & (sign < 0 ? forward : back)))
+                        return -1;
+                    if (sign > 0)
+                        return id;
+                    break;
+                }
+                if (++tiles > 4)
+                    return -1;
+            }
+        }
+        return -1;
+    }
+
     int Diagonal(const Node& n, int dx, int dy) const
     {
         const int x = n.x + dx, y = n.y + dy;
@@ -662,6 +702,12 @@ class RoadMap
                 int cell = n.y * width + n.x + steps[dir];
                 if (cell < 0 || cell >= area)
                     continue;
+                if (!motor && n.z >= 0 && index[n.z * area + cell] == track)
+                {
+                    const int end = TrackExit(cell % width, cell / width, n.z, cell % width - n.x, cell / width - n.y);
+                    if (end >= 0)
+                        relax(end, 0);
+                }
                 if (motor && driving)
                 {
                     int dropCost;
@@ -766,6 +812,14 @@ class RoadMap
         index[z * area + y * width + x] = track;
     }
 
+    bool CrossingTrack(int x, int y, int z, int vx, int vy) const
+    {
+        if (index.empty() || (!vx && !vy))
+            return false;
+        const bool horizontal = std::abs(vx) > std::abs(vy);
+        return TrackExit(x, y, z, horizontal, !horizontal) >= 0;
+    }
+
     // A script can open either half of a gate long after BuildMap.
     // Invalidate even a cached partial route when that happens.
     void SetGate(int x, int y, int z, int face, bool open)
@@ -838,7 +892,16 @@ class RoadMap
                 return false;
         }
         if (LongGap(a, b))
+        {
+            if ((!dx || !dy) && a.z == b.z && a.z >= 0 && !index.empty())
+            {
+                const int sx = (dx > 0) - (dx < 0), sy = (dy > 0) - (dy < 0);
+                const int end = TrackExit(a.x + sx, a.y + sy, a.z, sx, sy);
+                if (end >= 0 && nodes[end].x == b.x && nodes[end].y == b.y)
+                    return false;
+            }
             return true;
+        }
         if (dx && dy)
             return Diagonal(a, dx, dy) < 0 || a.Surface(dx * .5f, dy * .5f) != b.Surface(-dx * .5f, -dy * .5f);
         return dx * dx + dy * dy > 1 ||

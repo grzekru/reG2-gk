@@ -156,7 +156,7 @@ struct VertProjector
     inline void ProjectVert(PORT_CONST Fix16& xpos, PORT_CONST Fix16& ypos, PORT_CONST Fix16& zpos, Vert* pVert)
     {
         set_vert_xyz_relative_to_cam(xpos, ypos, zpos, pVert);
-        pVert->z = 1.0f / (gViewCamera->mCurPos.mZ.ToFloat() + (8.0f - zpos.ToFloat()));
+        pVert->z = 1.0f / (gViewCamera->ProjectionZ().ToFloat() + (8.0f - zpos.ToFloat()));
         pVert->x = xpos.ToFloat() * Fix16ToFloat_Paren(gViewCamera->mScreenScale.x) * pVert->z + static_cast<u32>(gViewCamera->mScreenPxCenterX);
         pVert->y = ypos.ToFloat() * Fix16ToFloat_Paren(gViewCamera->mScreenScale.x) * pVert->z + static_cast<u32>(gViewCamera->mScreenPxCenterY);
     }
@@ -197,7 +197,7 @@ struct VertProjector2
     inline void ProjectVert(PORT_CONST Fix16& xpos, PORT_CONST Fix16& ypos, PORT_CONST Fix16& zpos, Vert* pVert)
     {
         set_vert_xyz_relative_to_cam(xpos, ypos, zpos, pVert);
-        pVert->z = 1.0f / (gViewCamera->mCurPos.mZ.ToFloat() + (8.0f - zpos.ToFloat()));
+        pVert->z = 1.0f / (gViewCamera->ProjectionZ().ToFloat() + (8.0f - zpos.ToFloat()));
         pVert->x = Fix16ToF32_Rounded3(xpos) * Fix16ToF32_Rounded2(gViewCamera->mScreenScale.x) * pVert->z + static_cast<u32>(gViewCamera->mScreenPxCenterX);
         pVert->y = Fix16ToF32_Rounded3(ypos) * Fix16ToF32_Rounded2(gViewCamera->mScreenScale.x) * pVert->z + static_cast<u32>(gViewCamera->mScreenPxCenterY);
     }
@@ -211,7 +211,7 @@ struct VertProjector3
     inline void ProjectVert(PORT_CONST Fix16& xpos, PORT_CONST Fix16& ypos, PORT_CONST Fix16& zpos, Vert* pVert)
     {
         set_vert_xyz_relative_to_cam(xpos, ypos, zpos, pVert);
-        pVert->z = 1.0f / (gViewCamera->mCurPos.mZ.ToFloat() + (8.0f - zpos.ToFloat()));
+        pVert->z = 1.0f / (gViewCamera->ProjectionZ().ToFloat() + (8.0f - zpos.ToFloat()));
         pVert->x = Fix16ToF32_Rounded2(xpos) * Fix16ToF32_Rounded3(gViewCamera->mScreenScale.x) * pVert->z + static_cast<u32>(gViewCamera->mScreenPxCenterX);
         // No f32 local for field_60 and a no-op after the product: S 8 -> 4, E 16 -> 8 (docs/match_attempts.md).
         pVert->y = Fix16ToF32_Rounded2(ypos) * Fix16ToF32_P3(gViewCamera->mScreenScale.x) * (pVert->z) + static_cast<u32>(gViewCamera->mScreenPxCenterY);
@@ -236,7 +236,7 @@ struct VertProjector4
     inline void ProjectVert(PORT_CONST Fix16& xpos, Fix16& ypos, PORT_CONST Fix16& zpos, Vert* pVert)
     {
         set_vert_xyz_relative_to_cam(xpos, ypos, zpos, pVert);
-        pVert->z = 1.0f / (gViewCamera->mCurPos.mZ.ToFloat() + (8.0f - zpos.ToFloat()));
+        pVert->z = 1.0f / (gViewCamera->ProjectionZ().ToFloat() + (8.0f - zpos.ToFloat()));
         pVert->x = Fix16ToF32_Rounded2(xpos) * Fix16ToF32_Rounded3(gViewCamera->mScreenScale.x) * (pVert->z) + static_cast<u32>(gViewCamera->mScreenPxCenterX);
         pVert->y = (Fix16ToF32_Stored(gViewCamera->mScreenScale.x) * Fix16ToF32_Stored(ypos)) * (pVert->z) + static_cast<u32>(gViewCamera->mScreenPxCenterY);
     }
@@ -947,7 +947,7 @@ void MapRenderer::ProjectVert(PORT_CONST Fix16& xpos, PORT_CONST Fix16& ypos, PO
     set_vert_xyz_relative_to_cam_inlined(xpos, ypos, zpos, pVert);
 
     // The same conversion forms as VertProjector3::ProjectVert (field_60 is loaded first here too).
-    pVert->z = 1.0f / (gViewCamera->mCurPos.mZ.ToFloat() + (8.0f - zpos.ToFloat()));
+    pVert->z = 1.0f / (gViewCamera->ProjectionZ().ToFloat() + (8.0f - zpos.ToFloat()));
     pVert->x = Fix16ToF32_Rounded2(xpos) * Fix16ToF32_Rounded3(gViewCamera->mScreenScale.x) * pVert->z + static_cast<u32>(gViewCamera->mScreenPxCenterX);
     // The y line's parentheses are x87 no-op nodes: the one after the product delays `pop ebx` past
     // `fmuls 8(%ecx)` in the epilogue (see Scripts/x87_sched).
@@ -3565,7 +3565,7 @@ static inline void AddToDrawListByVal(MapRenderer* pThis, s32 x, s32 y)
 
     DrawListBlock* pIter = &pThis->mDrawList[pThis->mCurrDrawLayerSize - 1];
 #if defined(GTA2_PORT)
-    // Port: a short duplicate check for the 8192 entry list. Draw adds four blocks at a time and only these can
+    // Port: a short duplicate check for the enlarged list. Draw adds four blocks at a time and only these can
     // repeat, so the last three are enough to look at.
     const s32 first = pThis->mCurrDrawLayerSize > 3 ? pThis->mCurrDrawLayerSize - 3 : 0;
     for (s32 i = pThis->mCurrDrawLayerSize - 1; i >= first; i--, pIter--)
@@ -3628,17 +3628,12 @@ void MapRenderer::Draw()
         if (!bSkip_tiles)
         {
             // compute tile rendering boundaries
-            Fix16 z_distance = gViewCamera->mCurPos.mZ - Fix16(zLayer) + Fix16(8);
+            Fix16 z_distance = gViewCamera->ProjectionZ() - Fix16(zLayer) + Fix16(8);
             // Empty (debug) block: it keeps z_distance a variable, so VC6 loads the zoom before shifting z_distance
             if (bDo_show_camera)
             {
             }
-#if defined(GTA2_PORT)
-            // Port: CAMERA ZOOM setting, the block range as wide as the zoomed view.
-            Fix16 layer_row_width = z_distance / PortCameraZoom(gViewCamera->mCurPos.mZoom);
-#else
-            Fix16 layer_row_width = z_distance / gViewCamera->mCurPos.mZoom;
-#endif
+            Fix16 layer_row_width = z_distance / gViewCamera->ProjectionZoom();
 
             // narrow the y direction because of assymetric monitor resolution
             Fix16 layer_column_width = layer_row_width * kScreenAspectRatio;
@@ -3676,7 +3671,7 @@ void MapRenderer::Draw()
             // A multiply, not Fix16(zLayer): VC6 must not reuse the shift of the first Fix16(zLayer) here
             sZCoordFp = Fix16(zLayer * 16384, 0);
 
-            Fix16 depth_bottom = gViewCamera->mCurPos.mZ - Fix16(zLayer) + Fix16(8);
+            Fix16 depth_bottom = gViewCamera->ProjectionZ() - Fix16(zLayer) + Fix16(8);
             Fix16 inv_depth_bottom;
             if (depth_bottom == kZeroOnePoint.x)
             {
@@ -3693,7 +3688,7 @@ void MapRenderer::Draw()
             gZCoordTop = top_layer;
 
             Fix16 inv_depth_top;
-            Fix16 depth_top = gViewCamera->mCurPos.mZ - Fix16(top_layer) + Fix16(8);
+            Fix16 depth_top = gViewCamera->ProjectionZ() - Fix16(top_layer) + Fix16(8);
             if (depth_top == kZeroOnePoint.x)
             {
                 inv_depth_top = kZeroOnePoint.x;

@@ -783,7 +783,7 @@ void DrawGround()
     const View view = {pCam->mScreenScale.x.ToFloat(),
                        pCam->mCurPos.mX.ToFloat(),
                        pCam->mCurPos.mY.ToFloat(),
-                       pCam->mCurPos.mZ.ToFloat(),
+                       pCam->ProjectionZ().ToFloat(),
                        static_cast<f32>(pCam->mScreenPxCenterX),
                        static_cast<f32>(pCam->mScreenPxCenterY),
                        static_cast<f32>(pCam->mScreenPxWidth),

@@ -107,7 +107,7 @@ void RouteFinder::ShowJunctionIds()
 // be used here
 static inline void WorldToScreen_RouteFinder_40CFC0(Camera* pCam, Fix16 x, Fix16 y, Fix16 z, Fix16* pOutX, Fix16* pOutY)
 {
-    Fix16 u = pCam->mCurPos.mZ - z;
+    Fix16 u = pCam->ProjectionZ() - z;
     Fix16 t(kFpOne_6FFC7C / Fix16(u.mValue + kFpEight_6FFC9C.mValue, 0));
     *pOutX = (((x - pCam->mCurPos.mX) * pCam->mScreenScale.y) * t) + Fix16(320);
     *pOutY = (((y - pCam->mCurPos.mY) * pCam->mScreenScale.y) * t) + Fix16(240);

@@ -10,6 +10,7 @@
 #if defined(GTA2_PORT)
 // Port: TWIN STICK walking.
 #include "../port/src/twin_stick.hpp"
+#include "../port/src/minimap.hpp"
 #endif
 #include "CarAI.hpp"
 #include "CarPhysics.hpp"
@@ -3360,6 +3361,17 @@ static inline bool IsBlockTypeInRange_1_4(u8 block_type)
     return false;
 }
 
+#if defined(GTA2_PORT_SDL)
+// Only a moving player on a short, clear crossing gets past the live
+// rails. Standing still and running along the line still cause shocks.
+static bool CrossingShortTrack(const Char& person)
+{
+    return person.mpPed->mPlayer && !bStartNetworkGame && !PortReplaying() &&
+           PortMinimap::CrossingTrack(gCharB4_Saved_Xpos.ToInt(), gCharB4_Saved_Ypos.ToInt(),
+                                      gCharB4_Saved_Zpos.ToInt() - 1, person.mVelocityVector.x.mValue, person.mVelocityVector.y.mValue);
+}
+#endif
+
 // https://decomp.me/scratch/56qkT
 MATCH_FUNC(0x54ddf0)
 void Char::UpdateWalking()
@@ -3414,7 +3426,11 @@ void Char::UpdateWalking()
         if (gGtx_0x106C->IsElectrifiedFloorType(pBlock->mLid & block_face::tile_idx_mask) &&
             mCharState != Char_B4_state::Jumping_15)
         {
-            if (!mpPed->mBf21C.bLeftVehicle)
+            if (!mpPed->mBf21C.bLeftVehicle
+#if defined(GTA2_PORT_SDL)
+                && !CrossingShortTrack(*this)
+#endif
+            )
             {
                 mpPed->mShockCounter += 3;
                 s32 killer_id = mpPed->mKillerId;
@@ -4686,7 +4702,11 @@ void Char::UpdateFleeOrRunning()
         mFlagsBf.bOnSlope = IsOnSlopeBlock(pBlock);
         if (gGtx_0x106C->IsElectrifiedFloorType(pBlock->mLid & block_face::tile_idx_mask) && mCharState != Char_B4_state::Jumping_15)
         {
-            if (!mpPed->mBf21C.bLeftVehicle)
+            if (!mpPed->mBf21C.bLeftVehicle
+#if defined(GTA2_PORT_SDL)
+                && !CrossingShortTrack(*this)
+#endif
+            )
             {
                 mpPed->mShockCounter += 3;
                 if (mpPed->mKillerId)

@@ -54,7 +54,7 @@ int main()
         assert(length(0, 0, 1, 2, 0, -1, true) == 5);
         assert(length(0, 0, 1, 2, 0, -1) == (wall ? 4u : 3u));
     }
-    // Metro tracks are solid, not a walkable surface or an empty gap.
+    // Rails are crossed on foot, never used as parking or jump targets.
     // Keep the street below and the footbridge above at the same XY.
     for (bool car : {false, true})
     {
@@ -69,12 +69,13 @@ int main()
         map.BlockTrack(1, 0, 3, 0);
         map.SetGate(1, 0, 3, 1, false);
         map.SetGate(1, 0, 3, 1, true);
-        length(0, 0, 4, 2, 0, 4, car);
-        assert(map.IsPartial());
+        assert(length(0, 0, 4, 2, 0, 4, car) == 2);
+        assert(!map.IsPartial() && !map.NeedsCarJump() && map.DrivingSteps() == 0);
+        assert(!map.IsJump(map.At(map.Path().front()), map.At(map.Path().back())));
         assert(length(0, 0, 1, 2, 0, 1, car) == 3 && !map.IsPartial());
         assert(length(0, 0, 6, 2, 0, 6, car) == 3 && !map.IsPartial());
 
-        // Both platforms remain accessible via the end of the tracks.
+        // A driver keeps the road detour. A pedestrian can cross directly.
         map.Reset();
         for (int y = 0; y <= 4; ++y)
         {
@@ -86,8 +87,35 @@ int main()
         map.Add(1, 4, 1);
         const auto& route = map.Route(.5f, .5f, 2, 2.5f, .5f, 2, car, 100);
         assert(!map.IsPartial());
+        assert(route.size() == (car ? 11u : 2u));
         for (int id : route)
             assert(map.At(id).x != 1 || map.At(id).y == 4);
+    }
+
+    for (int width = 1; width <= 5; ++width)
+    {
+        map.Reset();
+        map.Add(4, 0, 1, false);
+        map.Add(4, width + 1, 1, false);
+        for (int y = 1; y <= width; ++y)
+            map.BlockTrack(4, y, 1, 0);
+        for (int y = 1; y <= width; ++y)
+        {
+            assert(map.CrossingTrack(4, y, 1, 0, -1) == (width <= 4));
+            assert(!map.CrossingTrack(4, y, 1, 1, 0));
+            assert(!map.CrossingTrack(4, y, 1, 0, 0));
+        }
+        for (int start : {0, width + 1})
+        {
+            length(4, start, 2, 4, width + 1 - start, 2);
+            assert(map.IsPartial() == (width > 4));
+            if (width <= 4)
+                assert(!map.IsJump(map.At(map.Path().front()), map.At(map.Path().back())));
+        }
+        map.SetGate(4, 1, 2, 3, false);
+        assert(!map.CrossingTrack(4, 1, 1, 0, 1));
+        length(4, 0, 2, 4, width + 1, 2);
+        assert(map.IsPartial());
     }
 
     // Both endpoints are on pavement. Use the parallel road even for a

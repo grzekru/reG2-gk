@@ -112,7 +112,7 @@ static inline void DrawFigureScaled_4C71B0(s32 sprite_type, s16 sprite_idx, Fix1
 // with this file's copies of the 1 and 8 constants
 static inline void WorldToScreen_Hud_40CFC0(Camera* pCam, Fix16 x, Fix16 y, Fix16 z, Fix16* pOutX, Fix16* pOutY)
 {
-    Fix16 u = pCam->mCurPos.mZ - z;
+    Fix16 u = pCam->ProjectionZ() - z;
     Fix16 t(kFpOne_7064C4 / Fix16(u.mValue + kFpEight_7064E8.mValue, 0));
     *pOutX = (((x - pCam->mCurPos.mX) * pCam->mScreenScale.y) * t) + Fix16(320);
     *pOutY = (((y - pCam->mCurPos.mY) * pCam->mScreenScale.y) * t) + Fix16(240);
@@ -136,7 +136,7 @@ static inline void DrawTextScaled_4C7280(const wchar_t* pStr, Fix16 x, Fix16 y, 
 // 1 and 8 constants
 static inline void ProjectWorldToScreen_Hud_4B90E0(Camera* pCam, Fix16 x, Fix16 y, Fix16 z, Fix16* pOut1, Fix16* pOut2)
 {
-    Fix16 scale = kFpOne_7064C4 / ((kFpEight_7064E8 - z) + pCam->mCurPos.mZ);
+    Fix16 scale = kFpOne_7064C4 / ((kFpEight_7064E8 - z) + pCam->ProjectionZ());
     *pOut1 = (((x - pCam->mCurPos.mX) * pCam->mScreenScale.x) * scale) + Fix16(pCam->mScreenPxCenterX);
     *pOut2 = (((y - pCam->mCurPos.mY) * pCam->mScreenScale.x) * scale) + Fix16(pCam->mScreenPxCenterY);
 }
@@ -823,11 +823,9 @@ bool Hud_Arrow::UpdateTargets()
 }
 
 #if defined(GTA2_PORT)
-// The zoom the port adds to the original's: CAMERA ZOOM, and CAR ZOOM in a car
-bool port_InVehicle();
 static Fix16 PortArrowZoom()
 {
-    return PortCameraZoom(port_InVehicle() ? PortCarCameraZoom(kFpOne_7064C4) : kFpOne_7064C4);
+    return gGame_0x40->mLocalPlayer->mViewCamera.ViewZoomFactor();
 }
 #endif
 
@@ -917,7 +915,7 @@ void Hud_Arrow::UpdateScreenPos()
     }
 
     Fix16 factor;
-    factor = kFpOne_7064C4 / ((kFpEight_7064E8 - mTargets.mCurrTarget->mAimZ) + pCamera->mCurPos.mZ);
+    factor = kFpOne_7064C4 / ((kFpEight_7064E8 - mTargets.mCurrTarget->mAimZ) + pCamera->ProjectionZ());
     // multiply by 64
     Fix16& radius = mRadiusPos;
     Fix16 projected_radius = ((radius * 64) / (pCamera->mScreenScale.x * factor)) * pCamera->mUiScale;

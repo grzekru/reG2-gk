@@ -52,6 +52,16 @@ class Camera
         return mTargetPed;
     }
 
+#if defined(GTA2_PORT)
+    // The rendered scale relative to the standard view, including transitions.
+    Fix16 ViewZoomFactor() const;
+    Fix16 ProjectionZ() const;
+    Fix16 ProjectionZoom() const;
+#else
+    Fix16 ProjectionZ() const { return mCurPos.mZ; }
+    Fix16 ProjectionZoom() const { return mCurPos.mZoom; }
+#endif
+
     EXPORT bool IsSpriteTheCameraSubject(Sprite* pSprite) const;
     EXPORT bool IsSpriteInView(Sprite* pSprite, s32 wide_view);
     EXPORT void SavePrevCamPos();
@@ -85,7 +95,7 @@ class Camera
 
     void ProjectWorldToScreen_4B90E0(Fix16 x, Fix16 y, Fix16 z, Fix16* pOutX, Fix16* pOutY)
     {
-        Fix16 scale = kFpOne_702DE4 / ((kFpEight_702E04 - z) + mCurPos.mZ);
+        Fix16 scale = kFpOne_702DE4 / ((kFpEight_702E04 - z) + ProjectionZ());
         *pOutX = (((x - mCurPos.mX) * mScreenScale.x) * scale) + Fix16(mScreenPxCenterX);
         *pOutY = (((y - mCurPos.mY) * mScreenScale.x) * scale) + Fix16(mScreenPxCenterY);
     }
@@ -106,7 +116,7 @@ class Camera
     inline Fix16_Point_POD WorldToScreen(Fix16 x, Fix16 y, Fix16 z)
     {
         Fix16_Point_POD screen_pos;
-        Fix16 u = mCurPos.mZ - z;
+        Fix16 u = ProjectionZ() - z;
         Fix16 t(kOne_67681C / Fix16(u.mValue + kFpEight_676840.mValue, 0));
 
         screen_pos.x = (((x - mCurPos.mX) * mScreenScale.y) * t) + Fix16(320);

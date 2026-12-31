@@ -382,11 +382,11 @@ const Translation kTranslations[] = {
     {L"CAR HEADLIGHTS", NULL, "r2_171", {L"PHARES", L"SCHEINWERFER", L"FARI", L"FAROS"}},
     {L"CAMERA ZOOM", NULL, "r2_172", {L"ZOOM CAMERA", L"KAMERAZOOM", L"ZOOM CAMERA", L"ZOOM CÁMARA"}},
     {L"CAR ZOOM", NULL, "r2_173", {L"ZOOM VOITURE", L"FAHRZEUGZOOM", L"ZOOM VEICOLO", L"ZOOM COCHE"}},
-    {L"IN A CAR, CAMERA ZOOM PLUS THESE STEPS: BELOW 0 SEES FURTHER", NULL, "r2_174",
-     {L"EN VOITURE, LE ZOOM CAMERA PLUS CES CRANS : SOUS 0 VOIT PLUS LOIN",
-      L"IM AUTO DER KAMERAZOOM PLUS DIESE STUFEN: UNTER 0 SIEHT WEITER",
-      L"IN AUTO, LO ZOOM CAMERA PIÙ QUESTI SCATTI: SOTTO 0 VEDE PIÙ LONTANO",
-      L"EN COCHE, EL ZOOM CÁMARA MÁS ESTOS PASOS: BAJO 0 VE MÁS LEJOS"}},
+    {L"VEHICLE ZOOM. LOWER VALUES SHOW MORE OF THE ROAD", NULL, "r2_174",
+     {L"ZOOM EN VOITURE. UNE VALEUR BASSE ÉLARGIT LA VUE",
+      L"FAHRZEUGZOOM. KLEINERE WERTE ZEIGEN MEHR STRASSE",
+      L"ZOOM IN AUTO. VALORI BASSI MOSTRANO PIÙ STRADA",
+      L"ZOOM EN COCHE. VALORES BAJOS MUESTRAN MÁS CARRETERA"}},
     {L"CAR CAMERA", NULL, "r2_176", {L"CAMERA VOITURE", L"AUTOKAMERA", L"CAMERA AUTO", L"CÁMARA COCHE"}},
     {L"CENTRED", NULL, "r2_177", {L"CENTREE", L"ZENTRIERT", L"CENTRATA", L"CENTRADA"}},
     {L"LOCKED", NULL, "r2_178", {L"FIXE", L"FEST", L"FISSA", L"FIJA"}},
@@ -747,7 +747,7 @@ const char* ScreenName(Id id)
         case kCarCamera:
             return "port_car_camera";
         case kCarZoom:
-            return "port_car_zoom";
+            return "port_car_zoom_level";
         case kAspectRatio:
             return "port_aspect_ratio";
         default:
@@ -842,7 +842,7 @@ s32 Screen(Id id)
 const s32 kMaxBloom = 5;
 
 // Steps of the camera zoom: 0 is the original's, each step closer magnifies by 9/8.
-const s32 kMinZoom = -5;
+const s32 kMinZoom = -15;
 const s32 kMaxZoom = 5;
 // Cached: the camera and the map renderer read it several times a frame.
 bool sZoomRead;
@@ -876,12 +876,17 @@ s32 Zoom()
     if (!sZoomRead)
     {
         SetZoom(Screen(kZoom));
+        // Older builds stored a relative car offset. Seed the independent
+        // level once, before a change to the on-foot setting can affect it.
+        const s32 oldOffset = Clamp(gRegistry.Get_Screen_Setting("port_car_zoom", 0), -8, 5);
+        gRegistry.Get_Screen_Setting(ScreenName(kCarZoom), Clamp(sZoom + oldOffset, -8, 5));
     }
     return sZoom;
 }
 
 s32 CarZoom()
 {
+    Zoom(); // Initialise the legacy setting even when the car menu is opened first.
     return Clamp(Screen(kCarZoom), kMinZoom, kMaxZoom);
 }
 
@@ -1639,7 +1644,7 @@ const wchar_t* Help(Id id)
         case kMinimapSkin:
             return MinimapSkin() ? L"A PLAIN ROUND RADAR, AS IN GTA3" : L"A POLICE SCANNER IN THE STYLE OF THE HUD";
         case kCarZoom:
-            return L"IN A CAR, CAMERA ZOOM PLUS THESE STEPS: BELOW 0 SEES FURTHER";
+            return L"VEHICLE ZOOM. LOWER VALUES SHOW MORE OF THE ROAD";
         case kCarCamera:
         {
             static const wchar_t* const kHelp[] = {L"THE VIEW LOOKS AHEAD OF THE CAR AND RISES WITH SPEED",
@@ -2280,10 +2285,9 @@ s32 PortCarCamera()
 
 Fix16 PortCarCameraZoom(Fix16 zoom)
 {
-    if (bStartNetworkGame || PortSaves::Replaying() || !PortSettings::CarZoom())
+    if (bStartNetworkGame || PortSaves::Replaying())
     {
-        return zoom;
+        return PortCameraZoom(zoom);
     }
-    const s32 step = PortSettings::Clamp(PortSettings::Zoom() + PortSettings::CarZoom(), PortSettings::kMinZoom, PortSettings::kMaxZoom);
-    return zoom * PortSettings::ZoomFactor(step) / PortSettings::sZoomFactor;
+    return zoom * PortSettings::ZoomFactor(PortSettings::CarZoom());
 }

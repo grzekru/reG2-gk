@@ -37,6 +37,8 @@
 #include <vector>
 #include "winmain.hpp"
 
+bool port_InVehicle();
+
 EXTERN_GLOBAL(s16, word_7064D8);
 EXTERN_GLOBAL(u16, gBriefFont);
 EXTERN_GLOBAL(u8, gSoundSwitchRadioCoolDown);
@@ -451,7 +453,7 @@ bool HandleKey(s32 action, Player* pPlayer)
         if ((zoomIn || zoomOut) && !KeyBound(action) && !pPlayer->mShowQuitMessage && pPlayer->IsUser() &&
             !gInputRecorder.IsPlayingBack() && !PortSaves::Replaying())
         {
-            PortSettings::Change(PortSettings::kZoom, zoomIn ? 1 : -1);
+            PortSettings::Change(port_InVehicle() ? PortSettings::kCarZoom : PortSettings::kZoom, zoomIn ? 1 : -1);
             return true;
         }
         // M opens the MAP at once, unless a control uses it. The MAP needs the SDL renderer.
