@@ -567,6 +567,15 @@ static void DrawTargets(const View& v, f32 playerZ, bool city, std::vector<Spot>
 
 extern RoadMap sRoads;
 
+void UpdateRoadGates()
+{
+    if (gDoor_4D4)
+        for (const Door& door : gDoor_4D4->mDoors)
+            for (const DoorData* part : {door.mPrimaryDoorData, door.mSecondaryDoorData})
+                if (part)
+                    sRoads.SetGate(part->mX, part->mY, part->mZ, part->mFace, part->mState == door_state::open_2);
+}
+
 static const std::vector<int>* CurrentRoute()
 {
     const Sprite* player = PlayerSprite();
@@ -593,11 +602,9 @@ static const std::vector<int>* CurrentRoute()
     }
 
     const bool car = gGame_0x40->mLocalPlayer->mPlayerPed->mCar != nullptr;
-    if (gDoor_4D4)
-        for (const Door& door : gDoor_4D4->mDoors)
-            for (const DoorData* part : {door.mPrimaryDoorData, door.mSecondaryDoorData})
-                if (part)
-                    sRoads.SetGate(part->mX, part->mY, part->mZ, part->mFace, part->mState == door_state::open_2);
+    if (sWaypoint && TrackingTokens())
+        return &sRoads.Path();
+    UpdateRoadGates();
     return &sRoads.Route(ToF(player->mXy.x), ToF(player->mXy.y), ToF(player->mZpos), tx, ty, tz, car,
                          gGame_0x40->mLocalPlayer->mPlayerPed->get_health());
 }

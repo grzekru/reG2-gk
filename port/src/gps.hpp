@@ -30,6 +30,7 @@ class RoadMap
     int targetX = -1, targetY = -1;
     float targetZ = -1;
     int lastTakeoff = -1, dismount = -1;
+    unsigned gateRevision = 0, routeRevision = 0;
     bool driving = false;
     int dropBudget = 0;
     static constexpr unsigned hazard = 16u;
@@ -118,7 +119,8 @@ class RoadMap
         // predecessor so the nearest arrow (including a turn) remains visible.
         if (progress != path.begin())
             --progress;
-        path.erase(path.begin(), progress);
+        if (nearby)
+            path.erase(path.begin(), progress);
         return nearby;
     }
 
@@ -774,7 +776,24 @@ class RoadMap
             n.walls = SurfaceWalls(faces[at - area] & 15, faces[at] & 15,
                                    n.height - n.z, n.riseX, n.riseY);
         }
-        path.clear();
+        ++gateRevision;
+    }
+
+    unsigned GateRevision() const { return gateRevision; }
+    const std::vector<int>& Path() const { return path; }
+
+    // Only transfer route state between maps built from the same snapshot.
+    void TakeRoute(RoadMap& source)
+    {
+        path = std::move(source.path);
+        routeRevision = source.routeRevision;
+        targetX = source.targetX;
+        targetY = source.targetY;
+        targetZ = source.targetZ;
+        lastTakeoff = source.lastTakeoff;
+        dismount = source.dismount;
+        driving = source.driving;
+        dropBudget = source.dropBudget;
     }
 
     static bool DamagingDrop(const Node& a, const Node& b)
@@ -910,6 +929,29 @@ class RoadMap
         measured.push_back(std::move(jump));
     }
 
+    // Advance a cached route without ever starting a search on the render thread.
+    bool Advance(float x, float y, float z, bool car, int health)
+    {
+        if (path.empty() || routeRevision != gateRevision || car != driving || dropBudget != (health <= 0 ? 0 : (health - 1) / 32) ||
+            x < 0 || y < 0 || x >= width || y >= width)
+            return false;
+        return AdvanceFrom(Start(x, y, z), x, y, z);
+    }
+
+  private:
+    bool AdvanceFrom(int start, float x, float y, float z)
+    {
+        auto it = std::find(path.begin(), path.end(), start);
+        if (it == path.end())
+            return !AtParking() && FollowRoute(x, y, z);
+        // Replan if the car reaches the walking tail without stopping.
+        if (driving && dismount >= 0 && std::find(path.begin(), it, dismount) != it)
+            return false;
+        path.erase(path.begin(), it);
+        return true;
+    }
+
+  public:
     const std::vector<int>& Route(float x, float y, float z, float tx, float ty, float tz, bool car, int health = 0)
     {
         if (nodes.empty() || x < 0 || y < 0 || x >= width || y >= width)
@@ -922,22 +964,10 @@ class RoadMap
         // Char's fall frames 10..13 can deal 4 HP twice each. Reserve
         // all 32 HP per two-level drop and leave at least one HP.
         const int budget = health <= 0 ? 0 : (health - 1) / 32;
-        if (budget == dropBudget && targetX == int(tx) && targetY == int(ty) && targetZ == level && car == driving)
-        {
-            auto it = std::find(path.begin(), path.end(), start);
-            // The walking tail is a preview until the player gets out.
-            // Replan as a driver if the car reaches a tile on that tail.
-            if (it != path.end())
-            {
-                if (!driving || dismount < 0 || std::find(path.begin(), it, dismount) == it)
-                {
-                    path.erase(path.begin(), it);
-                    return path;
-                }
-            }
-            else if (!AtParking() && FollowRoute(x, y, z))
-                return path;
-        }
+        if (routeRevision == gateRevision && budget == dropBudget && targetX == int(tx) && targetY == int(ty) && targetZ == level && car == driving &&
+            AdvanceFrom(start, x, y, z))
+            return path;
+        routeRevision = gateRevision;
         targetX = int(tx);
         targetY = int(ty);
         targetZ = level;

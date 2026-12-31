@@ -5,6 +5,7 @@
 #include "gps_flights.hpp"
 #include "retry.hpp"
 #if defined(GTA2_PORT_SDL)
+#include "token_gps.hpp"
 #include "Cranes.hpp"
 #include "Game.hpp"
 #include "GameSession.hpp"
@@ -791,6 +792,7 @@ static int sFrenzy = -1;
 static int sLastPassed;
 int sFrenzyNoticeTicks;
 static int sToken = -1;
+static TokenGPS sTokenGPS;
 static int sLastCollected;
 int sTokenNoticeTicks;
 
@@ -894,6 +896,7 @@ void ToggleWaypoint(f32 x, f32 y, f32 radius, f32 z)
 {
     sTrackingFrenzies = false;
     sTrackingTokens = false;
+    sTokenGPS.Cancel();
     sToken = -1;
     const bool sameLevel = z < 0 || z == sWaypointZ;
     sWaypointZ = z;
@@ -1015,58 +1018,67 @@ static bool DowntownTokens()
     return !strcmp(gGameSession.GetScriptName(), "data\\wil.scr");
 }
 
-// Keep only the token index and position. The pickup frees the object before
-// the next map update, and the same pool entry may already have another use.
 static void UpdateTokens(const Sprite& player)
 {
-    if (!gObject_5C || !gObject_2C_Pool || !gScriptManager || gScriptManager->IsOnMission() || gScriptManager->IsKillFrenzyActive())
+    const int total = TokenTotal();
+    const bool finished = total > 0 && TokensCollected() == total;
+    if (!total || !gObject_2C_Pool || !gScriptManager || gScriptManager->IsOnMission() ||
+        gScriptManager->IsKillFrenzyActive() || finished)
     {
+        sTokenGPS.Cancel();
         sWaypoint = false;
         sToken = -1;
+        if (finished)
+            sTrackingTokens = false;
         return;
     }
-    if (sToken >= 0 && gObject_5C->mUncollectedTokens[sToken])
+    UpdateRoadGates();
+    auto* ped = gGame_0x40->mLocalPlayer->mPlayerPed;
+    const TokenGPS::Origin from{ToF(player.mXy.x), ToF(player.mXy.y), ToF(player.mZpos),
+                                ped->mCar != nullptr, ped->get_health()};
+    const auto available = [&](int id) {
+        return id >= 0 && id < total && gObject_5C->mUncollectedTokens[id];
+    };
+    TokenGPS::Result result;
+    if (sTokenGPS.Poll(sRoads, result) && available(result.token.id) &&
+        result.route.Advance(from.x, from.y, from.z, from.car, from.health))
     {
+        // Publish the arrow and its complete route together between frames.
+        sRoads.TakeRoute(result.route);
+        sToken = result.token.id;
+        sWaypointX = result.token.x;
+        sWaypointY = result.token.y;
+        sWaypointZ = result.token.z;
         sWaypoint = true;
         return;
     }
-    const int total = TokenTotal();
-    const int collected = TokensCollected();
-    sToken = -1;
-    sWaypoint = false;
-    sWaypointZ = -1;
-    if (collected == total)
-    {
-        sTrackingTokens = false;
+    if (available(sToken) && sRoads.Advance(from.x, from.y, from.z, from.car, from.health))
         return;
-    }
-    f32 best = 0;
-    // Static pickups are allocated outside the pool's update list.
+    if (sTokenGPS.Busy())
+        return;
+
+    std::vector<TokenGPS::Token> tokens;
+    // The pickup frees its sprite before the next update. Snapshot values only.
     for (const Object& obj : gObject_2C_Pool->mPool)
     {
         if (obj.mModel != objects::secret_token_266 || !obj.mSprite)
             continue;
         const int id = obj.GetParam();
-        if (id >= total || !gObject_5C->mUncollectedTokens[id])
-            continue;
-        const Sprite& sprite = *obj.mSprite;
-        const f32 dx = ToF(sprite.mXy.x) - ToF(player.mXy.x);
-        const f32 dy = ToF(sprite.mXy.y) - ToF(player.mXy.y);
-        const f32 dz = ToF(sprite.mZpos) - ToF(player.mZpos);
-        const f32 distance = dx * dx + dy * dy + dz * dz;
-        if (sToken >= 0 && distance >= best)
-            continue;
-        best = distance;
-        sToken = id;
-        sWaypoint = true;
-        sWaypointX = ToF(sprite.mXy.x);
-        sWaypointY = ToF(sprite.mXy.y);
-        sWaypointZ = ToF(sprite.mZpos);
+        if (available(id))
+        {
+            const Sprite& sprite = *obj.mSprite;
+            tokens.push_back({id, ToF(sprite.mXy.x), ToF(sprite.mXy.y), ToF(sprite.mZpos)});
+        }
+    }
+    if (!tokens.empty())
+    {
+        sTokenGPS.Start(sRoads, from, std::move(tokens));
+        return;
     }
     // WIL_TRA creates token 49 at the end of training. A skipped tutorial
     // or a reload leaves only the 49 permanent pickups. Restore the last
     // one at its original position only when no other token remains.
-    if (sToken < 0 && DowntownTokens() && collected == 49 && gObject_5C->mUncollectedTokens[49])
+    if (DowntownTokens() && TokensCollected() == 49 && gObject_5C->mUncollectedTokens[49])
     {
         gObject_5C->mUncollectedTokenIndex = 49;
         gObject_5C->NewPhysicsObj(objects::secret_token_266, Fix16(161.5f), Fix16(138.5f), Fix16(2), Ang16(0));
@@ -1362,9 +1374,13 @@ bool ToggleTokens()
         return false;
     sTrackingFrenzies = false;
     sTrackingTokens = !sTrackingTokens;
+    sTokenGPS.Cancel();
     sToken = -1;
-    sWaypoint = false;
-    sWaypointZ = -1;
+    if (!sTrackingTokens)
+    {
+        sWaypoint = false;
+        sWaypointZ = -1;
+    }
     return true;
 #else
     return false;
@@ -1415,6 +1431,7 @@ bool ToggleFrenzies()
     if (!sTrackingFrenzies && !FrenzyAvailable())
         return false;
     sTrackingTokens = false;
+    sTokenGPS.Cancel();
     sToken = -1;
     sTrackingFrenzies = !sTrackingFrenzies;
     sFrenzy = -1;
@@ -1438,6 +1455,7 @@ void Reset()
     sTrackingFrenzies = false;
     sFrenzy = -1;
     sTrackingTokens = false;
+    sTokenGPS.Cancel();
     sToken = -1;
     sWaypointZ = -1;
     sPinCountdown = 0;

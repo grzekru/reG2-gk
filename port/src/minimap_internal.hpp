@@ -116,6 +116,7 @@ extern std::vector<District> sDistricts;
 
 // The waypoint set on the MAP, cleared as the player reaches it and with the level.
 extern int sTokenNoticeTicks, sFrenzyNoticeTicks;
+void UpdateRoadGates();
 extern bool sWaypoint;
 extern f32 sWaypointX, sWaypointY, sWaypointZ;
 // A waypoint at (x, y), or none if one was within radius blocks of it.
