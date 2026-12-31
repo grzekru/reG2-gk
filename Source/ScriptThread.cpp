@@ -4174,6 +4174,10 @@ void ScriptThread::Handle_IS_CHAR_HORN()
     {
         mCondResult = false;
     }
+#if defined(GTA2_PORT)
+    if (pPed->is_player())
+        PortMissionHints::Job().CheckHorn(gBasePtr->mCmdThis, mCondResult);
+#endif
     ScriptThread::Next(gBasePtr);
 }
 

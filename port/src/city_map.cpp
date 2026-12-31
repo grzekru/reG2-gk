@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <vector>
+#include <string_view>
 
 bool port_DikHeld(DWORD dik);
 bool port_TakeMouse(float* pX, float* pY, int* pLeft, int* pRight, int* pWheel);
@@ -136,6 +137,94 @@ s32 ButtonAt(f32 x, f32 y)
     return static_cast<s32>((x - b[0]) * 3 / (b[2] - b[0]));
 }
 
+// City catalogue. Keep the screen positions from the last rendered frame
+// so a click always selects the symbol the player actually saw.
+struct Hit
+{
+    float x, y, radius;
+    CityItem item;
+};
+std::vector<CityItem> sItems;
+std::vector<Hit> sHits;
+std::string sQuery;
+bool sTyping, sLegend;
+unsigned sHidden;
+float sPointerX, sPointerY;
+float sPanel[4];
+constexpr int kRows = LayerCount + 4;
+const char* const kLayers[] = {"TOKENS", "WEAPONS", "POWER-UPS", "KILL FRENZY", "CARS", "SERVICES", "PHONES"};
+
+bool Matches(const CityItem& item)
+{
+    if (sHidden & (1u << item.layer))
+        return false;
+    if (sQuery.empty())
+        return true;
+    if (item.name.find(sQuery) != std::string::npos || std::string_view(kLayers[item.layer]).find(sQuery) != std::string::npos)
+        return true;
+    if (item.car >= 0 && sQuery == "CAR")
+        return true;
+    if (item.object == 202)
+        return std::string_view("ROCKET LOUNCHER RPG").find(sQuery) != std::string::npos;
+    if (item.object == 231)
+        return std::string_view("ARMOR").find(sQuery) != std::string::npos;
+    if (item.object == 201 || item.object == 209)
+        return std::string_view("SMG").find(sQuery) != std::string::npos;
+    return false;
+}
+
+const Hit* Nearest(float x, float y)
+{
+    const Hit* best = nullptr;
+    float distance = 0;
+    for (const Hit& h : sHits)
+    {
+        const float d = hypotf(x - h.x, y - h.y);
+        if (d <= h.radius && (!best || d <= distance))
+        {
+            best = &h;
+            distance = d;
+        }
+    }
+    return best;
+}
+
+void Select(float x, float y, float wx, float wy)
+{
+    if (const auto* h = Nearest(x, y))
+        ToggleWaypoint(h->item.x, h->item.y, .01f, h->item.z);
+    else
+        ToggleWaypoint(wx, wy, sCityNear);
+}
+
+void Filter(int row)
+{
+    if (row == 1 && !sTyping)
+        sCityFit = true;
+    sTyping = row == 1;
+    if (row == 0)
+        sLegend = !sLegend;
+    else if (row == 2)
+    {
+        sQuery.clear();
+        sHidden = 0;
+    }
+    else if (row >= 3 && row < 3 + LayerCount)
+        sHidden ^= 1u << (row - 3);
+}
+
+float RowHeight()
+{
+    return (sPanel[3] - sPanel[1]) / kRows;
+}
+
+int PanelRow(float x, float y)
+{
+    if (x < sPanel[0] || x >= sPanel[2] || y < sPanel[1] || y >= sPanel[3])
+        return -1;
+    return static_cast<int>((y - sPanel[1]) / RowHeight());
+}
+
 // Keys, the pad and the mouse; true when the right button asks to go back.
 bool HandleInput(f32 left, f32 top, f32 right, f32 bottom, f32 ui)
 {
@@ -164,6 +253,8 @@ bool HandleInput(f32 left, f32 top, f32 right, f32 bottom, f32 ui)
         port_TwinStickInput(&moveX, &moveY, &aimX, &aimY);
         moveX += (port_DikHeld(DIK_RIGHT) || port_DikHeld(DIK_D)) - (port_DikHeld(DIK_LEFT) || port_DikHeld(DIK_A));
         moveY += (port_DikHeld(DIK_DOWN) || port_DikHeld(DIK_S)) - (port_DikHeld(DIK_UP) || port_DikHeld(DIK_W));
+        if (sTyping)
+            moveX = moveY = aimY = 0;
         moveX = fminf(fmaxf(moveX, -1.0f), 1.0f);
         moveY = fminf(fmaxf(moveY, -1.0f), 1.0f);
         sCityX += moveX * sCityAcross * 0.75f * dt;
@@ -175,6 +266,16 @@ bool HandleInput(f32 left, f32 top, f32 right, f32 bottom, f32 ui)
         port_TakeMouse(&mouseX, &mouseY, &leftClicks, &rightClicks, &wheel);
         down = port_MouseLeftDown();
     }
+    sPointerX = mouseX;
+    sPointerY = mouseY;
+    const int row = PanelRow(mouseX, mouseY);
+    if (leftClicks && !sCityDragging && row >= 0 && (!sLegend || row == 0))
+    {
+        Filter(row);
+        return false;
+    }
+    if (leftClicks)
+        sTyping = false;
     const bool inside = mouseX >= left && mouseX < right && mouseY >= top && mouseY < bottom;
     if (wheel && inside)
     {
@@ -214,7 +315,7 @@ bool HandleInput(f32 left, f32 top, f32 right, f32 bottom, f32 ui)
         else if (click && clickX >= left && clickX < right && clickY >= top && clickY < bottom)
         {
             const f32 blocksPerPixel = sCityAcross / height;
-            ToggleWaypoint(sCityX + (clickX - centreX) * blocksPerPixel, sCityY + (clickY - centreY) * blocksPerPixel, sCityNear);
+            Select(clickX, clickY, sCityX + (clickX - centreX) * blocksPerPixel, sCityY + (clickY - centreY) * blocksPerPixel);
         }
         sCityDragging = false;
     }
@@ -402,6 +503,9 @@ void ResetCityMap()
 {
     sCityAcross = 0;
     sKey.clear();
+    sItems.clear();
+    sHits.clear();
+    sQuery.clear();
     spCitySprite = NULL;
 }
 #endif
@@ -413,8 +517,11 @@ void OpenCityMap()
     {
         BuildStyled();
         BuildKey();
+        sItems = CityItems();
     }
     // Fitted to the land once the page's size is known (DrawCityBase): the whole city, or a bonus level's island.
+    sHits.clear();
+    sTyping = sLegend = false;
     sCityFit = true;
     sCityAcross = kMapBlocks;
     sCityDragging = false;
@@ -476,7 +583,7 @@ void ToggleCityWaypoint()
 #if defined(GTA2_PORT_SDL)
     if (sCityAcross > 0)
     {
-        ToggleWaypoint(sCityX, sCityY, sCityNear);
+        Select(sCityView.mCentreX, sCityView.mCentreY, sCityX, sCityY);
     }
 #endif
 }
@@ -504,7 +611,7 @@ bool DrawCityBase(f32 left, f32 top, f32 right, f32 bottom, f32 ui, const f32* p
         sCityY = (land[1] + land[3]) / 2;
         sCityAcross = fminf(fmaxf(fmaxf(land[3] - land[1], (land[2] - land[0]) * height / width) * 1.06f, kCityMinAcross), sCityMaxAcross);
         // A screen too small to show the whole land readably opens round the player.
-        if (height / sCityAcross < kCityOpenPixelsPerBlock)
+        if (!sTyping && sQuery.empty() && height / sCityAcross < kCityOpenPixelsPerBlock)
         {
             sCityAcross = height / kCityOpenPixelsPerBlock;
             sCityX = ToF(spCitySprite->mXy.x);
@@ -540,6 +647,115 @@ bool DrawCityBase(f32 left, f32 top, f32 right, f32 bottom, f32 ui, const f32* p
 #endif
 }
 
+bool CitySearchKey(s32 key)
+{
+#if defined(GTA2_PORT_SDL)
+    if (key == DIK_TAB)
+        Filter(0);
+    else if (sTyping)
+    {
+        if (key == DIK_ESCAPE || key == DIK_RETURN)
+            sTyping = false;
+        else if (key == DIK_BACK && !sQuery.empty())
+            sQuery.pop_back();
+        else if (key == DIK_DELETE)
+            sQuery.clear();
+        else if (sQuery.size() < 32)
+        {
+            // DIK codes describe physical keys in keyboard row order.
+            if (key >= DIK_Q && key <= DIK_P) sQuery += "QWERTYUIOP"[key - DIK_Q];
+            else if (key >= DIK_A && key <= DIK_L) sQuery += "ASDFGHJKL"[key - DIK_A];
+            else if (key >= DIK_Z && key <= DIK_M) sQuery += "ZXCVBNM"[key - DIK_Z];
+            else if (key >= DIK_1 && key <= DIK_0) sQuery += "1234567890"[key - DIK_1];
+            else if (key == DIK_SPACE) sQuery += ' ';
+            else if (key == DIK_MINUS) sQuery += '-';
+        }
+    }
+    else if (key == DIK_F || key == DIK_SLASH)
+    {
+        sLegend = false;
+        Filter(1);
+    }
+    else if (key == DIK_0)
+        Filter(2);
+    else if (key >= DIK_1 && key < DIK_1 + LayerCount)
+        Filter(3 + key - DIK_1);
+    else
+        return false;
+    return true;
+#else
+    return false;
+#endif
+}
+
+#if defined(GTA2_PORT_SDL)
+void CityPanel(float left, float top, float right, float bottom)
+{
+    sPanel[0] = left;
+    sPanel[1] = top;
+    sPanel[2] = right;
+    sPanel[3] = bottom;
+}
+
+bool CityLegend()
+{
+    return sLegend;
+}
+
+bool CityTarget(bool phone, float x, float y, float wx, float wy, float wz)
+{
+    CityItem target{Phones, wx, wy, wz, phone ? "PHONE" : "JOB TARGET"};
+    if (phone && !Matches(target))
+        return false;
+    sHits.push_back({x, y, 7 * sCityView.mUi, target});
+    return true;
+}
+
+static void Label(const std::string& text, float x, float mid, float width, float height)
+{
+    wchar_t buffer[96] = {};
+    for (size_t i = 0; i < text.size() && i + 1 < GTA2_COUNTOF(buffer); ++i)
+        buffer[i] = text[i];
+    const float scale = fminf(height / GetLineSpacingFromFontType(gDebugFont),
+                              width / fmaxf(1, Frontend::GetMaxTextWidth(buffer, gDebugFont)));
+    DrawString(buffer, Fix16(x), Fix16(mid - GetLineSpacingFromFontType(gDebugFont) * scale / 2),
+               gDebugFont, Fix16(scale), palette_types_enum::sprites_2, 0, 0, 0);
+}
+
+static void DrawFilters(int results)
+{
+    const float row = RowHeight(), left = sPanel[0], right = sPanel[2];
+    if (row <= 0)
+        return;
+    for (int i = 0; i < (sLegend ? 1 : kRows); ++i)
+    {
+        const float y = sPanel[1] + i * row;
+        std::string text;
+        bool active = false;
+        if (!i)
+            text = sLegend ? "TAB - FILTERS" : "TAB - LEGEND";
+        else if (i == 1)
+        {
+            text = sTyping ? sQuery + "_" : sQuery.empty() ? "F - SEARCH" : sQuery;
+            active = sTyping || !sQuery.empty();
+        }
+        else if (i == 2)
+            text = "0 - SHOW ALL";
+        else if (i == kRows - 1)
+            text = std::to_string(results) + " FOUND";
+        else
+        {
+            active = !(sHidden & (1u << (i - 3)));
+            text = std::to_string(i - 2) + (active ? " ON  " : " OFF ") + kLayers[i - 3];
+        }
+        const bool hover = PanelRow(sPointerX, sPointerY) == i;
+        DrawRect(left, y + 1, right, y + row - 1, hover ? Rgba(.28f,.33f,.36f,1) :
+                 active ? Rgba(.03f,.25f,.24f,1) : Rgba(.09f,.1f,.12f,1));
+        Label(text, left + 5, y + row / 2, right - left - 10, row * .62f);
+    }
+}
+#endif
+
 void DrawCityMarkers()
 {
 #if defined(GTA2_PORT_SDL)
@@ -554,11 +770,57 @@ void DrawCityMarkers()
     port_ClipMinimap(v.mHole);
     const f32 z = ToF(spCitySprite->mZpos);
     std::vector<Spot> spots;
+    sHits.clear();
+    int results = 0;
+    const float size = sQuery.empty() ? fminf(16 * ui, fmaxf(10 * ui, 3 * v.mPixelsPerBlock)) : 16 * ui;
+    for (const auto& item : sItems)
+    {
+        if (!Matches(item))
+            continue;
+        ++results;
+        float x, y, edge;
+        if (ToScreen(v, item.x, item.y, 0, 1, &x, &y, &edge))
+        {
+            // Some pickups are vertically stacked, e.g. oil and mines in
+            // Industrial. Separate the symbols but keep both GPS positions.
+            for (auto& other : sHits)
+            {
+                if (other.item.x == item.x && other.item.y == item.y && other.item.z != item.z)
+                {
+                    other.x = fmaxf(v.mHole[0] + size / 2, x - size * .57f);
+                    x = other.x + size * 1.14f;
+                    if (x + size / 2 > v.mHole[2])
+                    {
+                        x = v.mHole[2] - size / 2;
+                        other.x = x - size * 1.14f;
+                    }
+                    break;
+                }
+            }
+            sHits.push_back({x, y, size * .65f, item});
+        }
+    }
+    for (const Hit& h : sHits)
+        spots.push_back({h.x, h.y, size / 2});
+    const size_t symbols = sHits.size();
     DrawMarkers(v, z, true, &spots);
+    sHits.resize(symbols);
     f32 px, py, out;
     const bool player = ToScreen(v, ToF(spCitySprite->mXy.x), ToF(spCitySprite->mXy.y), 6.0f * ui, 1e9f, &px, &py, &out);
     spots.push_back(Spot{px, py, 12.0f * ui});
     DrawLabels(v, spots);
+    for (const Hit& h : sHits)
+    {
+        if (h.item.icon != kNumSlots)
+            DrawIcon(v, h.item.icon, h.x, h.y, Rgba(1, 1, 1, 1));
+        else
+            DrawItemSprite(h.item, h.x, h.y, size);
+        if (h.item.layer == Frenzies && h.item.car >= 0)
+        {
+            static const CityItem skull{Frenzies, 0, 0, 0, "", objects::kill_frenzy_icon_286};
+            DrawItemSprite(skull, h.x + size * .35f, h.y - size * .3f, size * .6f);
+        }
+    }
     DrawMarkers(v, z, true);
     // The cross at the middle, where Enter puts the waypoint.
     const f32 arm = 6.0f * ui, thin = 0.5f * ui;
@@ -571,7 +833,19 @@ void DrawCityMarkers()
         big.mScale = 1;
         DrawPlayer(big, spCitySprite, px, py);
     }
+    if (const Hit* h = Nearest(sPointerX, sPointerY))
+    {
+        const float w = fminf(v.mHole[2] - v.mHole[0], 135 * ui);
+        const float x = fmaxf(v.mHole[0], fminf(h->x - w / 2, v.mHole[2] - w));
+        const float y = h->y < v.mHole[1] + 30 * ui ? h->y + 19 * ui : h->y - 19 * ui;
+        DrawRect(x, y - 8 * ui, x + w, y + 8 * ui, Rgba(.02f,.14f,.17f,.97f));
+        auto label = h->item.name;
+        if (h->item.z >= 0)
+            label += "  LV " + std::to_string(static_cast<int>(roundf(h->item.z)));
+        Label(label, x + 4 * ui, y, w - 8 * ui, 11 * ui);
+    }
     port_ClipMinimap(NULL);
+    DrawFilters(results + static_cast<int>(sHits.size() - symbols));
 #endif
 }
 

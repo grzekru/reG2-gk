@@ -801,10 +801,13 @@ u32 Rgba(f32 r, f32 g, f32 b, f32 a)
     return byte(r) | (byte(g) << 8) | (byte(b) << 16) | (byte(a) << 24);
 }
 
-// Original 9x9 pictograms on 13x13 badges, like the other service pins.
+// Outline the 9x9 pictogram itself, leaving the rest of the pin transparent.
 // Rows run from the most significant pixel on the left to the right.
-static void VehicleArt(Slot slot, u32 background, u32 ink, const u16 (&rows)[9])
+static void VehicleArt(Slot slot, u32 outline, u32 ink, const u16 (&rows)[9])
 {
+    const auto filled = [&](int x, int y) {
+        return x >= 0 && x < 9 && y >= 0 && y < 9 && (rows[y] & (1u << (8 - x)));
+    };
     for (int scale = 1; scale <= 2; ++scale)
     {
         Picture& p = sPictures[slot][scale - 1];
@@ -813,14 +816,12 @@ static void VehicleArt(Slot slot, u32 background, u32 ink, const u16 (&rows)[9])
         for (int y = 0; y < p.mHeight; ++y)
         for (int x = 0; x < p.mWidth; ++x)
         {
-            const int i = x / scale, j = y / scale;
-            const int edge = std::min(std::min(i, 12 - i), std::min(j, 12 - j));
-            const bool corner = (i < 2 || i > 10) && (j < 2 || j > 10);
-            u32 colour = background;
-            if (edge == 0 || corner)
-                colour = corner && !edge ? 0 : Rgba(.04f, .04f, .06f, 1);
-            else if (edge >= 2 && (rows[j - 2] & (1u << (10 - i))))
-                colour = ink;
+            const int i = x / scale - 2, j = y / scale - 2;
+            u32 colour = filled(i, j) ? ink : 0;
+            for (int dy = -1; !colour && dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx)
+                    if (filled(i + dx, j + dy))
+                        colour = outline;
             p.mPixels[y * p.mWidth + x] = colour;
         }
     }
@@ -889,13 +890,14 @@ bool GangColour(s32 arrowColour, f32* pRgb)
     return true;
 }
 
-void ToggleWaypoint(f32 x, f32 y, f32 radius)
+void ToggleWaypoint(f32 x, f32 y, f32 radius, f32 z)
 {
     sTrackingFrenzies = false;
     sTrackingTokens = false;
     sToken = -1;
-    sWaypointZ = -1;
-    if (sWaypoint && fabsf(sWaypointX - x) < radius && fabsf(sWaypointY - y) < radius)
+    const bool sameLevel = z < 0 || z == sWaypointZ;
+    sWaypointZ = z;
+    if (sWaypoint && sameLevel && fabsf(sWaypointX - x) < radius && fabsf(sWaypointY - y) < radius)
     {
         sWaypoint = false;
         return;
@@ -1091,6 +1093,133 @@ static const Fix16_Vec* FrenzySpot(int slot)
     return nullptr;
 }
 
+static std::string CarLabel(int model)
+{
+    char key[16];
+    snprintf(key, sizeof(key), "car%d", model);
+    wchar_t name[48] = {};
+    if (gText_0x14 && gText_0x14->KeyExists(key))
+    {
+        if (const auto* label = gText_0x14->TKeyFind(key))
+            wcsncpy(name, label, GTA2_COUNTOF(name) - 1);
+        gText_0x14->StrToUpper(name);
+    }
+    const Slot slot = VehicleSlot(model);
+    if (slot == kPoliceSlot) return "POLICE CAR";
+    if (slot == kAmbulanceSlot) return "AMBULANCE";
+    if (slot == kFireTruckSlot) return "FIRE TRUCK";
+    if (slot == kTankSlot) return "TANK";
+    std::string label;
+    for (wchar_t c : name)
+    {
+        if (!c)
+            break;
+        label += c < 128 ? static_cast<char>(c) : '?';
+    }
+    return label.empty() ? "CAR" : label;
+}
+
+std::vector<CityItem> CityItems()
+{
+    std::vector<CityItem> items;
+    for (const Pin& pin : sPins)
+    {
+        if (VehiclePin(pin.mSlot))
+            continue;
+        const char* name = pin.mSlot == kSaveSlot ? "CHURCH - SAVE" : pin.mSlot == kGarageSlot ? "GARAGE" :
+                              pin.mSlot == kStationSlot ? "TRAIN STATION" : "CRANE";
+        items.push_back({Services, pin.mX, pin.mY, -1, name, -1, -1, pin.mSlot});
+    }
+    if (!gScriptManager)
+        return items;
+
+    // The generator and its current pickup can occupy exactly the same spot.
+    auto pickup = [&](int id, float x, float y, float z) {
+        static const char* names[] = {
+            "PISTOL", "MACHINE GUN", "ROCKET LAUNCHER", "ELECTROGUN", "MOLOTOV COCKTAIL", "GRENADES",
+            "SHOTGUN", "ELECTRO BATON", "FLAMETHROWER", "SILENCED MACHINE GUN", "DUAL PISTOLS",
+            "WEAPON", "WEAPON", "WEAPON", "WEAPON", "CAR BOMB", "OIL SLICK", "CAR MINES", "CAR MACHINE GUN",
+            "TANK GUN", "WATER CANNON", "FIRE TRUCK FLAMETHROWER", "JEEP GUN", "WEAPON", "WEAPON",
+            "WEAPON", "WEAPON", "WEAPON", "MULTIPLIER", "EXTRA LIFE", "HEALTH", "ARMOUR",
+            "GET OUT OF JAIL FREE", "COP BRIBE", "INVULNERABILITY", "DOUBLE DAMAGE", "FAST RELOAD",
+            "ELECTROFINGERS", "RESPECT", "INVISIBILITY", "INSTANT GANG"};
+        if (id < 200 || id >= 200 + static_cast<int>(GTA2_COUNTOF(names)))
+            return;
+        for (const auto& item : items)
+            if (item.object == id && fabsf(item.x - x) < .1f && fabsf(item.y - y) < .1f && fabsf(item.z - z) < .75f)
+                return;
+        items.push_back({id < 228 ? Weapons : Bonuses, x, y, z, names[id - 200], id});
+    };
+
+    // The challenge may be a car instead of a skull. Index its declaration
+    // so the car only gets one marker and keeps its normal name for search.
+    std::vector<int> frenzy(GTA2_COUNTOF(gScriptManager->mBasePointers), -1);
+    for (int i = 0; i < GTA2_COUNTOF(gScriptManager->mBasicKf); ++i)
+    {
+        const auto id = gScriptManager->mBasicKf[i];
+        const auto* cmd = id ? gScriptManager->GetBasePointer(id) : nullptr;
+        if (!cmd || cmd->mType != SCRCMD_START_BASIC_KF)
+            continue;
+        const auto index = static_cast<const SCR_START_BASIC_KF_TEMPLATE*>(cmd)->mObjname;
+        if (index < frenzy.size())
+            frenzy[index] = i;
+    }
+    for (u16 i = 1; i < frenzy.size(); ++i)
+    {
+        const auto* cmd = gScriptManager->GetBasePointer(i);
+        if (!cmd)
+            continue;
+        const int type = cmd->mType;
+        const int slot = frenzy[i];
+        const bool available = slot >= 0 && FrenzySpot(slot) && !PortRetry::FrenzyCarPending(slot);
+        if ((type >= SCRCMD_PARKED_CAR_DECSET_2D && type <= SCRCMD_PARKED_CAR_DECSET_3D_STR) ||
+            (type >= SCRCMD_CAR_DECSET_2D && type <= SCRCMD_CAR_DECSET_3D_STR))
+        {
+            const auto* car = static_cast<const SCR_CAR_DATA_DEC*>(cmd);
+            if (car->mTrailerId == -2 || car->mCarId < 0)
+                continue;
+            const auto& pos = car->mPos;
+            auto name = CarLabel(car->mCarId);
+            if (available)
+                name = "KILL FRENZY - " + name;
+            items.push_back({available ? Frenzies : Cars, ToF(pos.x), ToF(pos.y), ToF(pos.z), name, -1,
+                             car->mCarId, VehicleSlot(car->mCarId)});
+        }
+        else if (type >= SCRCMD_GENERATOR_DECSET1 && type <= SCRCMD_GENERATOR_DECSET4)
+        {
+            const auto* gen = static_cast<const SCR_GENERATOR*>(cmd);
+            pickup(gen->mObjId, ToF(gen->mPos.x), ToF(gen->mPos.y), ToF(gen->mPos.z));
+        }
+        else if (type >= SCRCMD_OBJ_DECSET_2D && type <= SCRCMD_OBJ_DECSET_3D_STR)
+        {
+            const auto* obj = static_cast<const SCR_OBJ_DATA*>(cmd);
+            const auto& pos = obj->mPos;
+            if (obj->mObjId == objects::kill_frenzy_icon_286 && (available || slot < 0))
+                items.push_back({Frenzies, ToF(pos.x), ToF(pos.y), ToF(pos.z), "KILL FRENZY", obj->mObjId});
+        }
+    }
+    if (gObject_2C_Pool && gObject_5C)
+    {
+        const int total = TokenTotal();
+        for (const Object& obj : gObject_2C_Pool->mPool)
+        {
+            if (!obj.mSprite || !obj.mDefinition)
+                continue;
+            const Sprite& s = *obj.mSprite;
+            const float x = ToF(s.mXy.x), y = ToF(s.mXy.y), z = ToF(s.mZpos);
+            if (obj.mModel == objects::secret_token_266)
+            {
+                const int id = obj.GetParam();
+                if (id >= 0 && id < total && gObject_5C->mUncollectedTokens[id])
+                    items.push_back({Tokens, x, y, z, "GTA2 TOKEN", obj.mModel});
+            }
+            else if (obj.IsPickup())
+                pickup(obj.mModel <= 108 ? obj.mModel + 136 : obj.mModel, x, y, z);
+        }
+    }
+    return items;
+}
+
 static void UpdateFrenzies(const Sprite& player)
 {
     sWaypoint = false;
@@ -1169,9 +1298,9 @@ void Step()
     {
         const bool car = gGame_0x40->mLocalPlayer->mPlayerPed->mCar != nullptr;
         const float z = ToF(pSprite->mZpos);
-        const auto& route = sRoads.Route(ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), z, sWaypointX, sWaypointY, -1, car,
+        const auto& route = sRoads.Route(ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), z, sWaypointX, sWaypointY, sWaypointZ, car,
                                           gGame_0x40->mLocalPlayer->mPlayerPed->get_health());
-        if (route.empty() || fabsf(sRoads.At(route.back()).height - z) < .75f)
+        if (sWaypointZ >= 0 ? fabsf(sWaypointZ - z) < .75f : route.empty() || fabsf(sRoads.At(route.back()).height - z) < .75f)
             sWaypoint = false;
     }
     if (--sPinCountdown <= 0)

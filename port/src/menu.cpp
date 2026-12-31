@@ -310,10 +310,6 @@ s32 Items(Page page, Item* pItems)
             pItems[n++] = Item{kBack, 0, true};
             break;
         case kMissionsPage:
-            if (sTokens)
-                pItems[n++] = Item{kTokens, 0, false};
-            if (sFrenzies)
-                pItems[n++] = Item{kFrenzies, 0, false};
             for (int completed = 0; completed <= 1; ++completed)
             {
                 const wchar_t* heading = completed ? L"REPLAY COMPLETED" : L"AVAILABLE";
@@ -326,6 +322,10 @@ s32 Items(Page page, Item* pItems)
                     }
                 }
             }
+            if (sTokens)
+                pItems[n++] = Item{kTokens, 0, false, L"EXTRAS"};
+            if (sFrenzies)
+                pItems[n++] = Item{kFrenzies, 0, false, sTokens ? NULL : L"EXTRAS"};
             pItems[n++] = Item{kBack, 0, true};
             break;
         case kLoadPage:

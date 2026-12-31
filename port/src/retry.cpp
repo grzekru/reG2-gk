@@ -379,7 +379,20 @@ u8 JobFailDepth(const ScriptThread* pThread)
 void JobLoaded(const SCR_CMD_HEADER* pCmd, u16 base)
 {
     PortMissionHints::Job() = {};
-    PortMissionHints::Job().base = base;
+    auto& hints = PortMissionHints::Job();
+    hints.base = base;
+    // The title: in the game's scripts, the job's first DISPLAY_MESSAGE of type 0 (1 and 2 are JOB COMPLETE and
+    // JOB FAILED).
+    const u32 end = base + kJobBasePointers;
+    for (u32 i = base; i < end && i < GTA2_COUNTOF(gScriptManager->mBasePointers) && !hints.title; i++)
+    {
+        const SCR_TWO_PARAMS* pMessage = static_cast<const SCR_TWO_PARAMS*>(gScriptManager->GetBasePointer(static_cast<u16>(i)));
+        if (pMessage && pMessage->mType == SCRCMD_DISPLAY_MESSAGE && pMessage->mUnsigned2 == 0)
+        {
+            hints.title = pMessage->mUnsigned1;
+        }
+    }
+
     if (!sJobToName)
     {
         return;
@@ -395,17 +408,7 @@ void JobLoaded(const SCR_CMD_HEADER* pCmd, u16 base)
         job.mGang = pGang ? pGang->mArrowColour : 0;
     }
     job.mLaunch = pCmd->mType == SCRCMD_LAUNCH_MISSION ? pCmd->mCmdThis : 0;
-    // The title: in the game's scripts, the job's first DISPLAY_MESSAGE of type 0 (1 and 2 are JOB COMPLETE and
-    // JOB FAILED).
-    const u32 end = base + kJobBasePointers;
-    for (u32 i = base; i < end && i < GTA2_COUNTOF(gScriptManager->mBasePointers) && !job.mTitle; i++)
-    {
-        const SCR_TWO_PARAMS* pMessage = static_cast<const SCR_TWO_PARAMS*>(gScriptManager->GetBasePointer(static_cast<u16>(i)));
-        if (pMessage && pMessage->mType == SCRCMD_DISPLAY_MESSAGE && pMessage->mUnsigned2 == 0)
-        {
-            job.mTitle = pMessage->mUnsigned1;
-        }
-    }
+    job.mTitle = hints.title;
 #if defined(GTA2_PORT_SDL)
     SDL_Log("Retry: job title %u, gang %u", job.mTitle, job.mGang);
 #endif

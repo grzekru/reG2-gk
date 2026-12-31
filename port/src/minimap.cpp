@@ -16,6 +16,7 @@
 #include "Frontend.hpp"
 #include "Game.hpp"
 #include "Gang.hpp"
+#include "ObjectDefinitions.hpp"
 #include "Ped.hpp"
 #include "Player.hpp"
 #include "ScriptManager.hpp"
@@ -33,6 +34,8 @@
 #include <math.h>
 #include <string.h>
 #include <vector>
+
+EXTERN_GLOBAL(u16, gBriefFont);
 #endif
 
 namespace PortMinimap
@@ -531,7 +534,7 @@ static void DrawTargets(const View& v, f32 playerZ, bool city, std::vector<Spot>
                 {
                     continue;
                 }
-                if (Spotted(pSpots, v, x, y))
+                if ((city && !CityTarget(true, x, y, wx, wy, wz)) || Spotted(pSpots, v, x, y))
                 {
                     continue;
                 }
@@ -542,7 +545,7 @@ static void DrawTargets(const View& v, f32 playerZ, bool city, std::vector<Spot>
             }
             // A job's target, at the edge when far.
             ToScreen(v, wx, wy, 3.0f * v.mUi, 1e9f, &x, &y, &out);
-            if (Spotted(pSpots, v, x, y))
+            if ((city && !CityTarget(false, x, y, wx, wy, wz)) || Spotted(pSpots, v, x, y))
             {
                 continue;
             }
@@ -599,7 +602,62 @@ static const std::vector<int>* CurrentRoute()
                          gGame_0x40->mLocalPlayer->mPlayerPed->get_health());
 }
 
-static void DrawMissionHint()
+// Keep the bottom-right HUD above any dialogue, including multi-line briefings.
+static float HudBottom()
+{
+    const auto& brief = gHud_2B00->mBrief;
+    const int height = brief.mCurrBriefs ? GetLineSpacingFromFontType_5D7700_inlined(gBriefFont) * brief.mNumLines : 0;
+    return ToF(UI_Y(Fix16(480))) - (height + 8) * ToF(gViewCamera->mUiScale);
+}
+
+static void DrawHintCar(const car_info& info, int model, const Car* target, float x, float y, float size)
+{
+    const auto type = sprite_types_enum::car_2;
+    const auto* sprite = gGtx_0x106C->get_sprite_index(gGtx_0x106C->GetSpriteTrueIndex(type, info.sprite));
+    const float side = sprite ? fmaxf(sprite->mWidth, sprite->mHeight) : 0;
+    if (side <= 0)
+        return;
+
+    // A marked instance can be a civilian variant of a gang model. For a
+    // model-only objective use the same paint and roof badge as gang traffic.
+    int badge = 0;
+    int remap = -1;
+    if (target && target->mCarSprite)
+    {
+        badge = target->mAttachments.GetGangIdxFromSpriteIfAny();
+        if (target->mCarSprite->mPaletteType == palette_types_enum::car_remaps_3)
+            remap = target->mCarSprite->mRemap;
+    }
+    else if (gGangPool_CA8)
+    {
+        const int index = gGangPool_CA8->FindGangByCarModel(model);
+        if (index >= 0)
+        {
+            const Gang* gang = gGangPool_CA8->GangByIdx(index);
+            badge = gang->mArrowColour;
+            if (badge)
+                remap = static_cast<u8>(gang->mGangCarRemap);
+        }
+    }
+
+    const bool painted = remap >= 0 && remap != 255 && remap < gGtx_0x106C->GetPaletteBaseOfType(palette_types_enum::car_remaps_3);
+    const Fix16 scale(size / side);
+    const Ang16 angle(360);
+    DrawFigure(type, info.sprite, Fix16(x), Fix16(y), angle, scale,
+               painted ? palette_types_enum::car_remaps_3 : palette_types_enum::sprites_2,
+               painted ? remap : 0, 0, 0, true);
+
+    // Car::AttachGangIcon attaches this object at the sprite origin.
+    const int icon = 286 + badge;
+    if (!gObjectDefinitions || icon < objects::loonies_icon_287 || icon > objects::russian_mafia_icon_293)
+        return;
+    const auto* logo = gObjectDefinitions->GetObjectDefinition(icon);
+    if (logo && logo->mBaseSpriteIdx >= 0 && logo->mBaseSpriteIdx < gGtx_0x106C->GetSpriteBaseOfType(logo->mSpriteType))
+        DrawFigure(logo->mSpriteType, logo->mBaseSpriteIdx, Fix16(x), Fix16(y), angle, scale, logo->mPaletteType,
+                   logo->mPaletteType == palette_types_enum::sprites_2 ? 0 : logo->mRemap, 0, 0, true);
+}
+
+static void DrawMissionHint(bool distanceVisible)
 {
     using namespace PortMissionHints;
     if (!Job().base || !PortSettings::MissionHints() || !gHud_2B00)
@@ -619,14 +677,29 @@ static void DrawMissionHint()
             ped = trace.mPed;
     }
     const Hint hint = Job().Resolve(ped, car);
-    if (!hint.action)
+    wchar_t title[96] = {};
+    if (Job().title && gText_0x14)
+    {
+        char key[16];
+        snprintf(key, sizeof(key), "%u", Job().title);
+        if (gText_0x14->KeyExists(key))
+        {
+            wcsncpy(title, gText_0x14->Find(key), GTA2_COUNTOF(title) - 1);
+            gText_0x14->StrToUpper(title);
+        }
+    }
+    if (!hint.action && !*title)
         return;
 
     const int model = hint.model == markedCar && car ? car->GetCarInfoIdx() : hint.model;
     const car_info* info = model >= 0 && model < 256 && gGtx_0x106C && gGtx_0x106C->mCari
                                ? gGtx_0x106C->get_car_info_4BF1F0(static_cast<u8>(model)) : nullptr;
     wchar_t action[48] = {}, name[48] = {};
-    wcsncpy(action, hint.action, GTA2_COUNTOF(action) - 1);
+    wchar_t detail[64] = {};
+    if (hint.action)
+        wcsncpy(action, hint.action, GTA2_COUNTOF(action) - 1);
+    if (hint.detail)
+        wcsncpy(detail, hint.detail, GTA2_COUNTOF(detail) - 1);
     if (info && gText_0x14)
     {
         char key[16];
@@ -640,35 +713,46 @@ static void DrawMissionHint()
 
     const float ui = ToF(gViewCamera->mUiScale);
     const float right = ToF(UI_X(Fix16(640))) - 8 * ui;
-    const float mid = ToF(UI_Y(Fix16(240)));
-    const int w1 = Frontend::GetMaxTextWidth(action, gDebugFont);
-    const int w2 = *name ? Frontend::GetMaxTextWidth(name, gDebugFont) : 0;
-    const float width = fmaxf(1, fmaxf(w1, w2));
-    const float scale = ui * fminf(.65f, 136.f / width);
+    const float bottom = HudBottom() - (distanceVisible ? 17 : 0) * ui;
     const float textRight = right - (info ? 40 : 6) * ui;
-    const float left = textRight - width * scale - 6 * ui;
-    const float half = (info ? 17 : 10) * ui;
-    DrawRect(left, mid - half, right, mid + half, Rgba(.015f, .03f, .05f, .7f));
-    DrawRect(left, mid - half, left + 1.5f * ui, mid + half, Rgba(1, .78f, .15f, .92f));
-    const auto line = [&](wchar_t* text, int w, float dy) {
-        DrawString(text, Fix16(textRight - w * scale), Fix16(mid + dy * ui),
-                   gDebugFont, Fix16(scale), palette_types_enum::sprites_2, 0, 0, 0);
-    };
-    line(action, w1, *name ? -11.f : -5.f);
-    if (*name)
-        line(name, w2, 1.f);
-    if (info)
+    // Fit each row separately so a long translated title never shrinks the instruction.
+    struct Row
     {
-        const auto type = sprite_types_enum::car_2;
-        const auto* sprite = gGtx_0x106C->get_sprite_index(gGtx_0x106C->GetSpriteTrueIndex(type, info->sprite));
-        const float side = fmaxf(sprite->mWidth, sprite->mHeight);
-        if (side > 0)
-            DrawFigure(type, info->sprite, Fix16(right - 20 * ui), Fix16(mid), Ang16(360),
-                       Fix16(30 * ui / side), palette_types_enum::sprites_2, 0, 0, 0, true);
+        wchar_t* text;
+        float scale, height;
+        float x = 0;
+    };
+    Row rows[] = {{title, .55f, 13}, {action, .65f, 12}, {name, .65f, 12}, {detail, .58f, 11}};
+    float left = textRight;
+    float top = bottom - 8 * ui;
+    for (auto& row : rows)
+    {
+        if (!*row.text)
+            continue;
+        const int width = Frontend::GetMaxTextWidth(row.text, gDebugFont);
+        row.scale = ui * fminf(row.scale, 196.f / fmaxf(1, width));
+        row.x = textRight - width * row.scale;
+        left = fminf(left, row.x - 7 * ui);
+        top -= row.height * ui;
     }
+    const float mid = (top + bottom) * .5f;
+    DrawRect(left, top, right, bottom, Rgba(.015f, .03f, .05f, .76f));
+    DrawRect(left, top, left + 1.5f * ui, bottom, Rgba(1, .78f, .15f, .92f));
+    float y = top + 4 * ui;
+    for (const auto& row : rows)
+    {
+        if (!*row.text)
+            continue;
+        const bool heading = row.text == title;
+        DrawString(row.text, Fix16(row.x), Fix16(y), gDebugFont, Fix16(row.scale),
+                   heading ? palette_types_enum::font_remaps_8 : palette_types_enum::sprites_2, heading ? 6 : 0, 0, 0);
+        y += row.height * ui;
+    }
+    if (info)
+        DrawHintCar(*info, model, hint.model == markedCar ? car : nullptr, right - 20 * ui, mid, 30 * ui);
 }
 
-static void DrawRouteInfo(const Sprite& player)
+static bool DrawRouteInfo(const Sprite& player)
 {
     wchar_t text[64];
     if (sTokenNoticeTicks > 0 && TokenTotal() > 0)
@@ -682,35 +766,36 @@ static void DrawRouteInfo(const Sprite& player)
         DrawStringScaled(text, Fix16(320 - Frontend::GetMaxTextWidth(text, gDebugFont) / 2), Fix16(101), gDebugFont);
     }
     if (!PortSettings::GpsDistance() && !PortSettings::Gps() && !PortSettings::StreetGps())
-        return;
+        return false;
     const auto* route = CurrentRoute();
     if (!route || route->empty())
-        return;
-    if (sRoads.IsPartial() || sRoads.ContinueOnFoot() || sRoads.NeedsCarJump())
+        return false;
+    if (sRoads.IsPartial() || sRoads.NeedsCarJump())
     {
         if (sRoads.IsPartial())
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: PARTIAL ROUTE");
-        else if (sRoads.ContinueOnFoot())
-            PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: CONTINUE ON FOOT");
         else if (!gGame_0x40->mLocalPlayer->mPlayerPed->mCar)
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: GET A FAST CAR");
         else if (sRoads.CarJumpsLeft() > 1)
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: %d CAR JUMPS AHEAD", sRoads.CarJumpsLeft());
+        else if (sRoads.ShortRunAhead())
+            PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: CAR JUMP - SHORT RUN-UP");
         else
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: CAR JUMP AHEAD");
         DrawStringScaled(text, Fix16(320 - Frontend::GetMaxTextWidth(text, gDebugFont) / 2), Fix16(121), gDebugFont);
     }
     if (!PortSettings::GpsDistance())
-        return;
+        return false;
     const float distance = sRoads.Remaining(ToF(player.mXy.x), ToF(player.mXy.y), ToF(player.mZpos));
     const int blocks = static_cast<int>(ceilf(distance));
     PortSettings::Format(text, GTA2_COUNTOF(text), blocks == 1 ? L"GPS 1 BLOCK" : L"GPS %d BLOCKS", blocks);
     const Fix16 hud = gViewCamera->mUiScale;
     const Fix16 scale = hud * Fix16(.75f);
     const Fix16 right = UI_X(Fix16(640)) - Fix16(8) * hud;
-    const Fix16 top = UI_Y(Fix16(480)) - Fix16(20) * hud;
+    const Fix16 top = Fix16(HudBottom()) - Fix16(12) * hud;
     DrawString(text, right - Fix16(Frontend::GetMaxTextWidth(text, gDebugFont)) * scale, top,
                gDebugFont, scale, palette_types_enum::sprites_2, 0, 0, 0);
+    return true;
 }
 
 static u32 JumpColour(const RoadMap::Node& from, const RoadMap::Node& to, f32 alpha)
@@ -718,9 +803,9 @@ static u32 JumpColour(const RoadMap::Node& from, const RoadMap::Node& to, f32 al
     return RoadMap::DamagingDrop(from, to) ? Rgba(1, .06f, .08f, alpha) : Rgba(1, .32f, .04f, alpha);
 }
 
-static u32 RouteColour(bool road, f32 alpha)
+static u32 RouteColour(const RoadMap::Node& node, bool car, f32 alpha)
 {
-    return road ? Rgba(.1f, 1, .9f, alpha) : Rgba(1, .78f, .15f, alpha);
+    return car && node.road ? Rgba(.1f, 1, .9f, alpha) : Rgba(1, .78f, .15f, alpha);
 }
 
 // Project each arrow onto the same ground plane as the corresponding block.
@@ -729,6 +814,7 @@ static void DrawStreetRoute()
     const auto* path = CurrentRoute();
     if (!path)
         return;
+    const size_t drivingSteps = sRoads.DrivingSteps();
     // Cull by camera bounds, not by distance along the path. Long bends and
     // adjacent lanes can put visible arrows far beyond the start of the route.
     for (size_t i = 0; i + 1 < path->size(); ++i)
@@ -737,7 +823,7 @@ static void DrawStreetRoute()
         const auto& next = sRoads.At((*path)[i + 1]);
         const bool jump = sRoads.IsJump(n, next);
         const bool finalStep = !i && !jump && path->size() == 2;
-        if (!i && !jump && !finalStep)
+        if (!i && !jump && !finalStep && !sRoads.AtParking())
             continue;
         const int stepX = next.x - n.x, stepY = next.y - n.y;
         const f32 length = sqrtf(float(stepX * stepX + stepY * stepY));
@@ -759,7 +845,10 @@ static void DrawStreetRoute()
             const bool fill = layer % 2;
             const f32 k = jump ? (fill ? .14f : .17f) : (fill ? .18f : .23f);
             const f32 shift = layer >= 2 ? -.32f : 0.f;
-            const u32 colour = fill ? (jump ? JumpColour(n, next, .76f) : RouteColour(n.road, .44f)) : Rgba(0, .05f, .1f, .11f);
+            // Keep the rear chevron orange for jumps and both red for risky drops.
+            const bool warning = jump && (layer >= 2 || RoadMap::DamagingDrop(n, next));
+            const u32 colour = !fill ? Rgba(0, .05f, .1f, .11f) : warning ? JumpColour(n, next, .76f)
+                                       : RouteColour(n, i < drivingSteps, jump ? .76f : .44f);
             const u32 colours[6] = {colour, colour, colour, colour, colour, colour};
             const f32 shape[6][2] = {{1, 0}, {-1, -1}, {-.35f, 0}, {1, 0}, {-.35f, 0}, {-1, 1}};
             f32 vertices[24] = {};
@@ -775,11 +864,32 @@ static void DrawStreetRoute()
     }
 }
 
+void DrawItemSprite(const CityItem& item, float x, float y, float size)
+{
+    if (item.car >= 0 && item.car < 256 && gGtx_0x106C->mCari)
+    {
+        if (const auto* info = gGtx_0x106C->get_car_info_4BF1F0(static_cast<u8>(item.car)))
+            DrawHintCar(*info, item.car, nullptr, x, y, size);
+    }
+    else if (item.object >= 200 && item.object <= 222)
+    {
+        DrawSprite(sprite_types_enum::user_6, 85 + item.object - 200, palette_types_enum::sprites_2, 0, x, y, size, 1);
+    }
+    else if (item.object >= 0 && gObjectDefinitions)
+    {
+        const auto* def = gObjectDefinitions->GetObjectDefinition(item.object);
+        if (def && def->mSpriteType > 0)
+            DrawSprite(def->mSpriteType, def->mBaseSpriteIdx, def->mPaletteType,
+                       def->mPaletteType == palette_types_enum::sprites_2 ? 0 : def->mRemap, x, y, size, 1);
+    }
+}
+
 static void DrawRoute(const View& v)
 {
     const auto* path = CurrentRoute();
     if (!path)
         return;
+    const size_t drivingSteps = sRoads.DrivingSteps();
     const f32 radius = fmaxf(1.0f, 1.4f * v.mUi);
     f32 lastX = 0, lastY = 0;
     bool visible = false;
@@ -788,7 +898,8 @@ static void DrawRoute(const View& v)
         const auto& n = sRoads.At((*path)[i]);
         const bool jump = i && sRoads.IsJump(sRoads.At((*path)[i - 1]), n);
         const f32 wx = n.x + .5f, wy = n.y + .5f;
-        const u32 colour = jump ? JumpColour(sRoads.At((*path)[i - 1]), n, v.mAlpha) : RouteColour(n.road, v.mAlpha);
+        const u32 colour = jump ? JumpColour(sRoads.At((*path)[i - 1]), n, v.mAlpha)
+                                : RouteColour(n, drivingSteps && i <= drivingSteps, v.mAlpha);
         f32 x, y, out;
         if (!ToScreen(v, wx, wy, radius * 2, 1.0f, &x, &y, &out))
         {
@@ -827,32 +938,35 @@ void DrawMarkers(const View& v, f32 playerZ, bool city, std::vector<Spot>* pSpot
         DrawRoute(v);
     const f32 inset = city ? 0.0f : 4.0f * v.mUi;
     f32 x, y, out;
-    std::vector<Pin> badges;
-    for (const Pin& pin : sPins)
+    if (!city) // The city catalogue draws these individually.
     {
-        // Places just beyond the minimap fade in at its edge.
-        if (!ToScreen(v, pin.mX, pin.mY, inset, city ? 1.0f : kPinLeadOut, &x, &y, &out))
-            continue;
-
-        // Group adjacent parking bays only against visible badges in screen space.
-        if (VehiclePin(pin.mSlot))
+        std::vector<Pin> badges;
+        for (const Pin& pin : sPins)
         {
-            const f32 near = 12 * v.mUi;
-            bool covered = false;
-            for (const Pin& badge : badges)
-            {
-                if (pin.mSlot == badge.mSlot && fabsf(x - badge.mX) < near && fabsf(y - badge.mY) < near)
-                {
-                    covered = true;
-                    break;
-                }
-            }
-            if (covered)
+            // Places just beyond the minimap fade in at its edge.
+            if (!ToScreen(v, pin.mX, pin.mY, inset, kPinLeadOut, &x, &y, &out))
                 continue;
-            badges.push_back(Pin{x, y, pin.mSlot});
+
+            // Group adjacent parking bays only against visible badges in screen space.
+            if (VehiclePin(pin.mSlot))
+            {
+                const f32 near = 12 * v.mUi;
+                bool covered = false;
+                for (const Pin& badge : badges)
+                {
+                    if (pin.mSlot == badge.mSlot && fabsf(x - badge.mX) < near && fabsf(y - badge.mY) < near)
+                    {
+                        covered = true;
+                        break;
+                    }
+                }
+                if (covered)
+                    continue;
+                badges.push_back(Pin{x, y, pin.mSlot});
+            }
+            if (!Spotted(pSpots, v, x, y))
+                DrawIcon(v, pin.mSlot, x, y, Rgba(1, 1, 1, EdgeAlpha(out) * v.mAlpha));
         }
-        if (!Spotted(pSpots, v, x, y))
-            DrawIcon(v, pin.mSlot, x, y, Rgba(1, 1, 1, EdgeAlpha(out) * v.mAlpha));
     }
     DrawTargets(v, playerZ, city, pSpots);
     if (sWaypoint && ToScreen(v, sWaypointX, sWaypointY, inset, city ? 1.0f : 1e9f, &x, &y, &out) && !Spotted(pSpots, v, x, y))
@@ -905,8 +1019,8 @@ void Draw()
     {
         if (PortSettings::StreetGps())
             DrawStreetRoute();
-        DrawRouteInfo(*player);
-        DrawMissionHint();
+        const bool distanceVisible = DrawRouteInfo(*player);
+        DrawMissionHint(distanceVisible);
     }
     // A HUD screen of its own gives it a place, there whatever MINIMAP says.
     f32 place[4];

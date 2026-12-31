@@ -35,6 +35,11 @@ int main()
     assert(length(0, 0, 1, 40, 0, -1, true) == 41);
     assert(length(20, 0, 1, 40, 0, -1, true) == 21);
     assert(length(0, 0, 1, 42, 0, -1, true) == 42);
+    assert(length(40, 0, 1, 42, 0, -1, true) == 2 && map.AtParking());
+    assert(map.DrivingSteps() == 0 && map.Remaining(40.5f, .5f, 1) == 2);
+    // Keep driving instead of getting out. Discard the cached parking
+    // point even though the next road is inside the five-tile radius.
+    assert(length(42, 0, 1, 42, 0, -1, true) == 1 && !map.AtParking());
     assert(length(0, 0, 1, 42, 0, -1) == 42);
     assert(length(40, 0, 1, 0, 0, -1) == 41);
     // In a car take the longer street around the footpath. A wall also forces a detour on foot.
@@ -100,6 +105,20 @@ int main()
         assert(length(4, 0, 1, 0, 0, -1) == 5);
         assert(length(0, 0, 1, 0, 2, -1, true) == 11);
         assert(length(3, 0, 1, 1, 0, -1, true) == 11);
+    }
+
+    // Cross directly to the opposite lane to turn around, but never drive
+    // backwards along the original lane. A divider still blocks the crossing.
+    for (bool divider : {false, true})
+    {
+        map.Reset();
+        for (int y = 0; y < 4; ++y)
+        {
+            map.Add(0, y, 0, true, divider && y == 2 ? 2 : 0, 8);
+            map.Add(1, y, 0, true, 0, 4);
+        }
+        assert(length(0, 2, 1, 0, 0, 1, true) == (divider ? 7u : 5u));
+        assert(map.DrivingSteps() == (divider ? 6 : 4));
     }
 
     // Stay on the original route up to, but not including, five blocks away.
@@ -208,7 +227,7 @@ int main()
         if (fence)
             map.SetFaces(161, 118, 6, 1);
         assert(length(162, 118, 6, 159, 118, 5, true) == (fence ? 1u : 3u));
-        assert(map.ContinueOnFoot() == !fence && !map.NeedsCarJump());
+        assert(map.AtParking() == !fence && !map.NeedsCarJump());
         assert(length(162, 118, 6, 159, 118, 5) == (fence ? 1u : 3u));
         assert(length(160, 118, 5, 162, 118, 6) == 1);
     }
@@ -249,7 +268,7 @@ int main()
         if (side == 2)
             map.SetFaces(4, 4 + dy, 5, dx > 0 ? 2 : 1);
         assert(length(4, 4, 5, 4 + dx, 4 + dy, 4, true) == (side ? 1u : 2u));
-        assert(map.ContinueOnFoot() == !side && !map.NeedsCarJump());
+        assert(map.AtParking() == !side && !map.NeedsCarJump());
         assert(length(4, 4, 5, 4 + dx, 4 + dy, 4) == (side ? 1u : 2u));
         assert(map.IsJump(map.At(0), map.At(1)));
     }
@@ -291,7 +310,9 @@ int main()
     auto descend = [&](int health, bool car = false) {
         return map.Route(.5f, .5f, 6, 2.5f, .5f, 2, car, health).size();
     };
-    assert(descend(100, true) == 1);
+    assert(descend(100, true) == 3 && map.AtParking() && !map.NeedsCarJump());
+    assert(descend(64, true) == 1 && map.IsPartial());
+    assert(descend(65, true) == 3 && map.AtParking());
     assert(descend(65) == 3);
     assert(descend(64) == 2);
     assert(descend(33) == 2);
@@ -360,6 +381,85 @@ int main()
     map.Add(1, 80, 2, false);
     assert(length(0, 0, 3, 2, 0, 3) == 2);
     assert(length(0, 0, 3, 2, 0, 3, true) == 163);
+
+    // Residential token 8. The long detour ends in a pedestrian gap.
+    // The short approach clears the barrier below the bridge. If the
+    // detour is actually driveable, keep it even when the ramp is faster.
+    for (bool gap : {true, false})
+    {
+        map.Reset();
+        for (int x = 14; x <= 64; ++x)
+        {
+            map.Add(x, 51, 1);
+            if (!gap || x != 60)
+                map.Add(x, 61, 1);
+        }
+        for (int y = 52; y < 61; ++y)
+            map.Add(14, y, 1);
+        map.Add(64, 52, 1, false);
+        map.Add(64, 53, 2, false, 3, 0, .25f, 0, .5f);
+        map.Add(64, 54, 2, false, 3, 0, .75f, 0, .5f);
+        for (int y = 58; y <= 61; ++y)
+            map.Add(64, y, 4);
+        PortMinimap::LoadCityFlights(map, "data\\ste.scr");
+        const auto& route = map.Route(63.5f, 51.5f, 2, 64.5f, 61.5f, 2, true, 100);
+        assert(!map.IsPartial() && map.NeedsCarJump() == gap);
+        assert(map.ShortRunAhead() == gap);
+        assert(route.size() == (gap ? 6 : 110));
+        assert(map.At(route.back()).height == 2);
+        assert(length(63, 51, 2, 64, 61, 2) > 100 && !map.NeedsCarJump());
+    }
+
+    // Mobile RV Park token 9. The first roof launches the car again.
+    // If already on foot there, the high corners meet above the side walls.
+    for (int fence : {0, 1, 2})
+    {
+        map.Reset();
+        for (int y = 46; y <= 61; ++y)
+            map.Add(17, y, 4);
+        for (int x = 13; x <= 17; ++x)
+            map.Add(x, 68, 3, false, x == 13 ? 1 : 0, 0, .75f, 0, .5f);
+        for (int y = 69; y <= 76; ++y)
+            map.Add(12, y, 3, false, y == 69 ? 4 : 0, 0, .75f, .5f);
+        for (int x = 14; x <= 17; ++x)
+        {
+            map.Add(x, 78, 3, false, 0, 0, .25f, 0, -.5f);
+            map.Add(x, 77, 3, false, 0, 0, .75f, 0, -.5f);
+        }
+        map.Add(13, 76, 2, false);
+        map.Add(14, 76, 2, false);
+        if (fence == 1) map.SetFaces(13, 68, 4, 1);
+        if (fence == 2) map.SetFaces(12, 69, 4, 4);
+        PortMinimap::LoadCityFlights(map, "data\\ste.scr");
+        map.Route(17.5f, 46.5f, 5, 14.5f, 76.5f, 3, true, 100);
+        assert(!map.IsPartial() && map.CarJumpsLeft() == 2);
+        const auto& walk = map.Route(13.4f, 68.6f, 3.8f, 14.5f, 76.5f, 3, false, 100);
+        assert(map.IsPartial() == (fence != 0));
+        if (!fence)
+        {
+            assert(map.At(walk[1]).x == 12 && map.At(walk[1]).y == 69);
+            assert(map.IsJump(map.At(walk[0]), map.At(walk[1])));
+            assert(map.At(walk.back()).height == 3);
+        }
+    }
+
+    // Residential token 12. Drive north off the bridge onto the lower
+    // roof. The pedestrian route cuts diagonally to the edge instead.
+    map.Reset();
+    for (int x : {137, 138})
+    {
+        map.Add(x, 59, 4, x == 137);
+        map.Add(x, 58, 4, false);
+    }
+    for (int y = 54; y <= 57; ++y)
+        map.Add(138, y, 3, false);
+    map.Add(137, 57, 5, false, 3, 0, .25f, 0, -.5f);
+    const auto& drive = map.Route(137.5f, 59.5f, 5, 138.5f, 54.5f, 4, true, 100);
+    assert(drive.size() == 7 && !map.AtParking() && !map.IsPartial());
+    assert(map.At(drive[2]).x == 138 && map.At(drive[2]).height == 5);
+    assert(map.At(drive[3]).y == 57 && map.At(drive[3]).height == 4);
+    assert(map.Route(137.5f, 59.5f, 5, 138.5f, 54.5f, 4, false, 100).size() == 5);
+    assert(map.Route(137.5f, 59.5f, 5, 138.5f, 54.5f, 4, true, 100).size() == 7);
 
     // Residential token 17. Enter from the side near the ramp, then
     // drive back to the start of the approach. The deck is a level lower.
@@ -507,7 +607,7 @@ int main()
     map.Add(7, 6, 4);
     map.AddRun({{0, 0, 2}, {2, 3, 4}, {5, 6, 5}});
     assert(length(0, 0, 2, 7, 6, 5, true) == 4 && map.CarJumpsLeft() == 2);
-    assert(length(5, 6, 5, 7, 6, 5, true) == 2 && map.ContinueOnFoot());
+    assert(length(5, 6, 5, 7, 6, 5, true) == 2 && map.AtParking());
     assert(!map.NeedsCarJump() && !map.IsPartial());
 
     // Industrial factory. Land at the low edge, then drop across a gap.
@@ -535,11 +635,16 @@ int main()
     for (int level : {-1, 5})
     {
         assert(length(30, 101, 5, 24, 103, level, true) == 6);
-        assert(!map.IsPartial() && !map.NeedsCarJump() && !map.ContinueOnFoot());
+        assert(!map.IsPartial() && !map.NeedsCarJump() && !map.AtParking());
+        assert(map.DrivingSteps() == 2);
         assert(length(28, 101, 5, 24, 103, level, true) == 4);
-        assert(map.ContinueOnFoot() && !map.NeedsCarJump());
+        assert(map.AtParking() && !map.NeedsCarJump() && map.DrivingSteps() == 0);
+        // Crossing the gap in a vehicle must not reuse the diagonal foot preview.
+        assert(length(26, 101, 5, 24, 103, level, true) == 5);
+        assert(map.DrivingSteps() == 4 && !map.AtParking());
         assert(length(28, 101, 5, 24, 103, level) == 4);
-        assert(!map.ContinueOnFoot() && !map.IsPartial());
+        assert(map.DrivingSteps() == 0);
+        assert(!map.AtParking() && !map.IsPartial());
         assert(length(26, 101, 5, 24, 103, level) == 3);
     }
 
@@ -551,4 +656,36 @@ int main()
     map.Add(6, 44, 1);
     map.Add(5, 44, 2);
     assert(length(6, 45, 3, 5, 44, 3) == 2);
+
+    // Xenoton: a two-tile walkway crosses above the existing pavement.
+    map.Reset();
+    map.Add(154, 79, 5, false);
+    for (int y : {80, 81})
+    {
+        map.Add(154, y, 1, false);
+        map.Add(154, y, 5, false);
+    }
+    map.Add(154, 82, 5, false);
+    const auto& bridge = map.Route(154.5f, 79.5f, 6, 154.5f, 82.5f, 6, false);
+    assert(bridge.size() == 4 && !map.IsPartial());
+    for (size_t i = 1; i < bridge.size(); ++i)
+        assert(!map.IsJump(map.At(bridge[i - 1]), map.At(bridge[i])));
+    assert(length(154, 80, 2, 154, 81, 2) == 2 && !map.IsPartial());
+
+    // Residential token 26: park at the lip, clear the gap to the lower
+    // roof, then turn north for a second, one-level descent.
+    map.Reset();
+    map.Add(195, 175, 6);
+    map.Add(196, 175, 6);
+    map.Add(198, 175, 4, false);
+    map.Add(198, 174, 3, false);
+    map.Add(199, 173, 3, false);
+    auto rooftop = [&](int x, int hp) {
+        return map.Route(x + .5f, 175.5f, 7, 199.5f, 173.5f, 4, true, hp).size();
+    };
+    assert(rooftop(195, 32) == 2 && map.IsPartial());
+    assert(rooftop(195, 33) == 5 && !map.IsPartial() && !map.AtParking());
+    assert(rooftop(196, 33) == 4 && map.AtParking() && !map.NeedsCarJump());
+    assert(map.Route(196.5f, 175.5f, 7, 199.5f, 173.5f, 4, false, 33).size() == 4);
+    assert(!map.AtParking() && !map.IsPartial());
 }

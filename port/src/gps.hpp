@@ -88,6 +88,8 @@ class RoadMap
         auto progress = path.begin();
         for (auto it = path.begin(); it != path.end(); ++it)
         {
+            if (driving && it != path.begin() && *(it - 1) == dismount)
+                break;
             const Node& n = nodes[*it];
             float dx = n.x + .5f - x, dy = n.y + .5f - y, dz = n.height - z;
             float distance = dx * dx + dy * dy + dz * dz;
@@ -145,9 +147,8 @@ class RoadMap
             if ((lanes & reverse) && !(lanes & forward))
                 return false;
         }
-        // Allow turns and lateral moves between parallel lanes travelling the same way.
-        return !from.directions || !to.directions || ((from.directions | to.directions) & forward) ||
-               (from.directions & to.directions);
+        // Crossing perpendicular to traffic is allowed even between opposing lanes.
+        return true;
     }
 
     // Find a surface meeting the common corner. The two edges touching
@@ -210,12 +211,16 @@ class RoadMap
             return -1;
 
         const unsigned forward = (dx < 0 ? 1u : dx > 0 ? 2u : 0u) | (dy < 0 ? 4u : dy > 0 ? 8u : 0u);
-        if (n.walls & forward)
-            return -1;
         const unsigned back = ((forward & 5u) << 1) | ((forward & 10u) >> 1);
         const float lip = n.Surface(dx * .5f, dy * .5f);
         const int level = int(lip);
         if (level < 1 || level >= 8)
+            return -1;
+        // Perpendicular sloped roofs can meet at their high corners.
+        // Side walls of the supporting tiles end at the lip, but a
+        // fence at flight height still blocks takeoff or landing.
+        const bool highCorner = dx && dy && lip == n.z + 1 && n.height == lip - .25f;
+        if ((n.walls & forward) && (!highCorner || (faces[level * area + n.y * width + n.x] & forward)))
             return -1;
         const int cell = y * width + x;
         if (faces[level * area + cell] & back)
@@ -259,7 +264,10 @@ class RoadMap
             if (offset && (to.height != lip || to.riseX || to.riseY))
                 return -1;
             const float entry = to.Surface(-dx * .5f, -dy * .5f);
-            if ((to.walls & back) || entry > lip || (to.height > lip && !(span == 2 && entry == lip)) ||
+            const bool roofCorner = highCorner && entry == lip && to.height == n.height &&
+                                    ((n.riseX && to.riseY) || (n.riseY && to.riseX));
+            if ((!roofCorner && ((n.walls & forward) || (to.walls & back))) ||
+                entry > lip || (to.height > lip && !(span == 2 && entry == lip)) ||
                 (straight && lip == entry))
                 return -1;
             if (lip - entry > 1.f || lip - to.height > 1.f)
@@ -277,6 +285,7 @@ class RoadMap
     {
         int landing;
         int flights = 1;
+        bool shortRun = false;
         std::vector<int> approach; // backwards from the last lip to the start of the run-up
     };
 
@@ -391,8 +400,12 @@ class RoadMap
         return n.x == targetX && n.y == targetY && std::fabs(n.height - targetZ) < .51f;
     }
 
+    // Only reconsider a mixed route for a substantial saving. Charge a
+    // ramp the equivalent of 64 road tiles, plus the actual approach.
+    static constexpr int rampCost = 64;
+
     // Dijkstra from the player. Keep the closest reachable point for a pin on water or an isolated roof.
-    void Search(int start, bool useCar, bool ramps)
+    void Search(int start, bool useCar, bool ramps, bool compareDetour = false)
     {
         // Enter the straight approach at speed-building distance. A turn
         // just before the ramp may be shorter but cannot clear the gap.
@@ -427,6 +440,12 @@ class RoadMap
                 CarJump jump;
                 jump.landing = CarLanding(n, dir);
                 if (jump.landing < 0 || !CarApproach(id, dir, jump))
+                    continue;
+                // A measured run to the same level supersedes the generic
+                // run-up. Extra speed may put the car into an overhead deck.
+                if (std::any_of(measured.begin(), measured.end(), [&](const CarJump& run) {
+                        return run.shortRun && run.approach.front() == id && nodes[run.landing].height == nodes[jump.landing].height;
+                    }))
                     continue;
                 // A restart while already driving along the approach.
                 auto here = std::find(jump.approach.begin(), jump.approach.end(), start);
@@ -463,7 +482,10 @@ class RoadMap
         using Score = std::pair<int, double>;
         using Entry = std::pair<Score, int>;
         const int count = static_cast<int>(nodes.size());
-        const int states = count * (ramps ? 2 : useCar ? 1 : dropBudget + 1);
+        // Mixed routes have a driving layer followed by the same health
+        // layers as a foot-only search. A transfer starts with full reserves.
+        const int footBase = ramps ? count : 0;
+        const int states = useCar && !ramps ? count : footBase + count * (dropBudget + 1);
         std::vector<Score> cost(states, Score{1000000, 0});
         std::vector<int> parent(states, -1);
         std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
@@ -481,7 +503,6 @@ class RoadMap
                 continue;
             const int from = state % count;
             const Node& n = nodes[from];
-            // A second layer allows one transfer from driving to walking.
             // Never assume a new vehicle is waiting on the far roof.
             const bool walking = ramps && state >= count;
             const bool motor = useCar && !walking;
@@ -498,33 +519,25 @@ class RoadMap
             const auto relax = [&](int id, int distance, bool jump = false, const CarJump* flight = nullptr) {
                 int nextState = id;
                 Score next = entry.first;
-                if (walking)
+                if (motor)
                 {
-                    const Node& to = nodes[id];
-                    if (DamagingDrop(n, to))
-                        return;
-                    nextState += count;
-                    const double dx = to.x - n.x, dy = to.y - n.y, dz = to.height - n.height;
-                    // Driving off-road costs eight units. A higher foot cost
-                    // keeps the car on the approach up to the pedestrian gap.
-                    next.second += (driving ? 16 : 1) * stepCost * std::sqrt(dx * dx + dy * dy + dz * dz);
-                }
-                else if (useCar)
-                {
-                    next.first += flight ? flight->flights : int(jump);
+                    if (!compareDetour || !flight)
+                        next.first += flight ? flight->flights : int(jump);
                     next.second += distance;
                 }
                 else
                 {
                     const Node& to = nodes[id];
-                    const int spent = state / count + int(DamagingDrop(n, to));
+                    const int spent = (state - footBase) / count + int(DamagingDrop(n, to));
                     if (spent > dropBudget)
                         return;
-                    nextState += spent * count;
+                    nextState += footBase + spent * count;
                     const double dx = to.x - n.x, dy = to.y - n.y, dz = to.height - n.height;
-                    next.second += std::sqrt(dx * dx + dy * dy + dz * dz);
-                    // A shorter route with more health dominates this one.
-                    for (int other = id; other < nextState; other += count)
+                    // Keep the car on the approach up to the pedestrian gap.
+                    const int weight = walking ? (driving ? 16 : 1) * stepCost : 1;
+                    next.second += weight * std::sqrt(dx * dx + dy * dy + dz * dz);
+                    // Only compare walking states. The car cannot take a foot jump.
+                    for (int other = id + footBase; other < nextState; other += count)
                         if (cost[other] <= next)
                             return;
                 }
@@ -559,7 +572,8 @@ class RoadMap
                     const int lateral = std::abs(dest.x == n.x ? dx : dy);
                     const bool nearby = dx * dx + dy * dy <= 12 * 12;
                     const int penalty = nearby ? 512 * lateral : 0;
-                    relax(jump.landing, (512 + penalty) * stepCost, true, &jump);
+                    const int approach = compareDetour ? int(jump.approach.size()) + rampCost * jump.flights : 512;
+                    relax(jump.landing, (approach + penalty) * stepCost, true, &jump);
                 }
             }
             if (!motor)
@@ -598,7 +612,9 @@ class RoadMap
                         if (down >= 0 && nodes[down].height == n.height - 1 &&
                             !(faces[below] & hazard) && !(nodes[down].walls & (1u << (dir ^ 1))) &&
                             !(faces[(n.z + 1) * area + cell] & (1u << (dir ^ 1))))
-                            relax(down, 512 * stepCost, true);
+                            // Rolling off an open edge needs no run-up. A driver
+                            // can stay in the car instead of walking this drop.
+                            relax(down, (driving ? 32 : 512) * stepCost, !driving);
                     }
                 }
                 for (int z = n.z - 1; z <= n.z + 1; ++z)
@@ -748,7 +764,7 @@ class RoadMap
     // if the supporting surfaces or the landing have changed. An airborne
     // intercept has no floor index and is only usable as the final goal.
     void AddFlight(int x, int y, int height, int lip, int end, float landingHeight,
-                   bool alongY = false, bool airborne = false)
+                   bool alongY = false, bool airborne = false, bool shortRun = false)
     {
         if (x < 0 || x >= width || y < 0 || y >= width || lip < 0 || lip >= width ||
             end < 0 || end >= width || !(landingHeight > 0 && landingHeight <= 8))
@@ -759,6 +775,7 @@ class RoadMap
         if ((lip - begin) * dir < 1 || (end - lip) * dir < 2)
             return;
         CarJump jump;
+        jump.shortRun = shortRun;
         float edge = height;
         for (int step = 0; step <= (lip - begin) * dir; ++step)
         {
@@ -811,16 +828,21 @@ class RoadMap
         const float level = tz < 0 ? -1 : std::round(tz * 8.f) / 8.f;
         // Char's fall frames 10..13 can deal 4 HP twice each. Reserve
         // all 32 HP per two-level drop and leave at least one HP.
-        const int budget = car || health <= 0 ? 0 : (health - 1) / 32;
+        const int budget = health <= 0 ? 0 : (health - 1) / 32;
         if (budget == dropBudget && targetX == int(tx) && targetY == int(ty) && targetZ == level && car == driving)
         {
             auto it = std::find(path.begin(), path.end(), start);
+            // The walking tail is a preview until the player gets out.
+            // Replan as a driver if the car reaches a tile on that tail.
             if (it != path.end())
             {
-                path.erase(path.begin(), it);
-                return path;
+                if (!driving || dismount < 0 || std::find(path.begin(), it, dismount) == it)
+                {
+                    path.erase(path.begin(), it);
+                    return path;
+                }
             }
-            if (FollowRoute(x, y, z))
+            else if (!AtParking() && FollowRoute(x, y, z))
                 return path;
         }
         targetX = int(tx);
@@ -841,6 +863,19 @@ class RoadMap
             std::vector<int> partial;
             partial.swap(path);
             Search(start, true, true);
+            // A drive followed by pedestrian jumps is not a continuous
+            // route. Compare its detour with a ramp to the same walkway.
+            if (car && reached() && dismount >= 0 && path.size() > rampCost)
+            {
+                const auto park = std::find(path.begin(), path.end(), dismount);
+                const auto gap = [&](int a, int b) { return IsJump(At(a), At(b)); };
+                if (std::adjacent_find(path.begin(), park, gap) == park &&
+                    std::adjacent_find(park, path.end(), gap) != path.end())
+                {
+                    dismount = -1;
+                    Search(start, true, true, true);
+                }
+            }
             const bool complete = reached();
             if (complete)
                 for (size_t i = 1; i < path.size(); ++i)
@@ -852,8 +887,7 @@ class RoadMap
                     if (LongGap(a, b))
                         lastTakeoff = path[i - 1];
                 }
-            const bool walkFinish = car && dismount >= 0;
-            if (!complete || (lastTakeoff < 0 && !walkFinish))
+            if (!complete || (!car && lastTakeoff < 0))
             {
                 dismount = -1;
                 path.swap(partial);
@@ -881,18 +915,37 @@ class RoadMap
 
     bool IsPartial() const
     {
-        return !path.empty() && (targetZ < 0 ? path.back() != Highest(targetX, targetY) : !AtTarget(At(path.back())));
+        return !path.empty() &&
+               (targetZ < 0 ? path.back() != Highest(targetX, targetY) : !AtTarget(At(path.back())));
     }
 
-    bool ContinueOnFoot() const
+    bool AtParking() const
     {
-        return driving && dismount >= 0 && !path.empty() &&
-               (path.front() == dismount || std::find(path.begin(), path.end(), dismount) == path.end());
+        return driving && !path.empty() && path.front() == dismount;
+    }
+
+    // Number of edges before the walking section, independent of whether
+    // the underlying tiles are roads, pavements or rooftops.
+    size_t DrivingSteps() const
+    {
+        if (path.empty() || (!driving && !NeedsCarJump()))
+            return 0;
+        if (dismount < 0)
+            return path.size() - 1;
+        return std::find(path.begin(), path.end(), dismount) - path.begin();
     }
 
     bool NeedsCarJump() const
     {
         return lastTakeoff >= 0 && std::find(path.begin(), path.end(), lastTakeoff) != path.end();
+    }
+
+    bool ShortRunAhead() const
+    {
+        for (const auto& run : measured)
+            if (run.shortRun && run.approach.front() == lastTakeoff)
+                return true;
+        return false;
     }
 
     // Distance along the remaining polyline. FollowRoute can retain one

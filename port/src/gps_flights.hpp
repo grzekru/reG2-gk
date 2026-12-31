@@ -16,9 +16,20 @@ inline void LoadCityFlights(RoadMap& map, const char* script)
     }
     else if (!std::strcmp(script, "data\\ste.scr"))
     {
+        // Mobile RV Park. Drive south off the elevated highway. The first
+        // sloping roof launches the car again onto the roof by the token.
+        std::vector<RoadMap::Checkpoint> roofs;
+        for (int y = 46; y <= 61; ++y)
+            roofs.push_back({17, y, 5});
+        roofs.insert(roofs.end(), {{17, 68, 3.75f}, {17, 78, 3.25f}});
+        map.AddRun(roofs);
         map.AddRun({{35, 12, 5}, {36, 11, 5}, {36, 10, 5}, {37, 9, 5}, {40, 4, 3}});
         map.AddFlight(32, 3, 2, 48, 57, 2);
         map.AddFlight(14, 202, 2, 9, 3, 2);
+        // A GT-A1 accelerating from the junction clears the barrier and
+        // lands under the bridge. A full run-up hits the deck overhead.
+        for (int lane : {50, 51})
+            map.AddFlight(64, lane, 2, 54, 61, 2, true, false, true);
         map.AddFlight(137, 61, 5, 54, 43, 4, true);
         map.AddFlight(173, 184, 4, 192, 202, 5, true);
         map.AddFlight(173, 146, 4, 132, 121, 6, true);

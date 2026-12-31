@@ -320,6 +320,35 @@ EXPORT void InvalidateCachedScreenDimension()
     gCachedScreenDimension = 0;
 }
 
+#if defined(GTA2_PORT_SDL)
+// Apply after the level script restores saved map edits and before the
+// minimap builds its routing graph. Leave the pavement below intact.
+static void AddXenotonWalkway()
+{
+    if (bStartNetworkGame || strcmp(gGameSession.GetMapName(), "data\\ste.gmp"))
+        return;
+
+    Map_0x370& map = *gMap_0x370;
+    const auto* north = map.GetBlockOrNull(154, 79, 5);
+    const auto* south = map.GetBlockOrNull(154, 82, 5);
+    const auto* deck = map.GetBlockOrNull(163, 75, 5);
+    // Match the stock rooftops and borrow the nearby north-south walkway.
+    if (!north || !south || !deck || north->mLid != 51520 || south->mLid != 2368 || deck->mLid != 37292)
+        return;
+    for (int y : {80, 81})
+        if (!map.GetBlockOrNull(154, y, 1) || map.GetBlockOrNull(154, y, 2))
+            return; // already installed in a save, or a different layout
+
+    if (map.mColumnWords360 + 12 > static_cast<u32>(map.mColumnWordExtra) ||
+        map.mNumBlocks354 + 2 > static_cast<u32>(map.mNumBlocksExtra) ||
+        map.mObj.mMaxIdx + 2 > static_cast<s32>(GTA2_COUNTOF(map.mObj.mDmapInfos)))
+        return;
+    gmp_block_info block = *deck;
+    for (int y : {80, 81})
+        map.AddNewBlock(154, y, 5, &block);
+}
+#endif
+
 MATCH_FUNC(0x4B8EB0)
 void Game::BootGame()
 {
@@ -374,6 +403,9 @@ void Game::BootGame()
     }
 
     gPlyDat->DoMuchCashCheat();
+#if defined(GTA2_PORT_SDL)
+    AddXenotonWalkway();
+#endif
 }
 
 MATCH_FUNC(0x4B8FF0)

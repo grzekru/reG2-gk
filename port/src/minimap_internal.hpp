@@ -6,6 +6,7 @@
 #include "types.hpp"
 #include "fix16.hpp"
 #include <vector>
+#include <string>
 
 class Gang;
 class Sprite;
@@ -118,7 +119,21 @@ extern int sTokenNoticeTicks, sFrenzyNoticeTicks;
 extern bool sWaypoint;
 extern f32 sWaypointX, sWaypointY, sWaypointZ;
 // A waypoint at (x, y), or none if one was within radius blocks of it.
-void ToggleWaypoint(f32 x, f32 y, f32 radius);
+void ToggleWaypoint(f32 x, f32 y, f32 radius, f32 z = -1);
+
+enum Layer { Tokens, Weapons, Bonuses, Frenzies, Cars, Services, Phones, LayerCount };
+struct CityItem
+{
+    Layer layer;
+    f32 x, y, z;
+    std::string name;
+    int object = -1;
+    int car = -1;
+    Slot icon = kNumSlots;
+};
+std::vector<CityItem> CityItems();
+void DrawItemSprite(const CityItem& item, float x, float y, float size);
+bool CityTarget(bool phone, float x, float y, float wx, float wy, float wz);
 
 // The local player's sprite (its car's in one), NULL without one.
 const Sprite* PlayerSprite();

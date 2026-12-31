@@ -556,6 +556,8 @@ static bool Navigate(s32 action)
     // player.
     if (PortMenu::OnMap())
     {
+        if (PortMinimap::CitySearchKey(action))
+            return true;
         switch (action)
         {
             case DIK_ESCAPE:
@@ -759,6 +761,7 @@ static void DrawMapAlone(f32 scale, const f32* pPage)
     const f32 buttonHeight = fmaxf(22 * fmaxf(scale, 1.0f), kMinButtonHeight), buttonWidth = buttonHeight * 30 / 22 + 2 * ui;
     const f32 right = pPage[0] + width * (1 - margin) - inset, bottom = pPage[1] + height * (1 - margin) - inset;
     const f32 buttons[4] = {right - 3 * buttonWidth, bottom - buttonHeight, right, bottom};
+    PortMinimap::CityPanel(0, 0, 0, 0);
     if (PortMinimap::DrawCityBase(pPage[0], pPage[1], pPage[2], pPage[3], ui, buttons) && !PortHudScreen::LayoutPixels())
     {
         LeaveMap();
@@ -795,7 +798,7 @@ static void DrawMapPage(f32 scale, const f32* pPage)
         numHints++;
     }
     // The column as wide as its texts, smaller where they would take more than about a quarter of the screen, but never
-    // under their font's own size.
+    // so small that the controls become unreadable.
     const f32 mapScale = scale;
     scale = fmaxf(scale, 1.0f);
     const f32 maxInner = width * (1 - 2 * margin) * 0.26f;
@@ -812,7 +815,7 @@ static void DrawMapPage(f32 scale, const f32* pPage)
     UseGameStyle();
     if (inner > maxInner)
     {
-        if (scale * maxInner / inner < 1.0f)
+        if (scale * maxInner / inner < .55f)
         {
             DrawMapAlone(mapScale, pPage);
             return;
@@ -826,7 +829,9 @@ static void DrawMapPage(f32 scale, const f32* pPage)
     const f32 columnTop = pageTop + height * margin + 8 * scale, columnBottom = pageTop + height * (1 - margin) - 8 * scale;
     const f32 hintsTop = columnBottom - numHints * lineHeight;
     const f32 buttons[4] = {keyLeft, hintsTop - pad - buttonHeight, keyRight, hintsTop - pad};
-    const f32 keyTop = columnTop + 24 * scale;
+    const float panelBottom = buttons[1] - pad;
+    PortMinimap::CityPanel(keyLeft, columnTop, keyRight, panelBottom);
+    const f32 keyTop = columnTop + (panelBottom - columnTop) / 11;
 
     if (PortMinimap::DrawCityBase(pageLeft, pageTop, columnLeft, pPage[3], mapScale * 1.5f, buttons) && !stylus)
     {
@@ -839,7 +844,7 @@ static void DrawMapPage(f32 scale, const f32* pPage)
 
     // The key, its rows closer together where they would reach the buttons.
     s32 rows = 0;
-    while (PortMinimap::LegendName(rows))
+    while (PortMinimap::CityLegend() && PortMinimap::LegendName(rows))
     {
         rows++;
     }
@@ -850,7 +855,6 @@ static void DrawMapPage(f32 scale, const f32* pPage)
         PortMinimap::DrawLegendIcon(i, keyLeft + iconColumn / 2, keyTop + i * row + row / 2, scale * 1.25f);
     }
     UseFrontendStyle(false);
-    PortMenu::ScreenText(L"MAP", keyLeft, columnTop, scale, false);
     for (s32 i = 0; i < rows; i++)
     {
         PortMenu::ScreenText(PortMinimap::LegendName(i), keyLeft + iconColumn, keyTop + i * row + row / 2 - 5 * scale, scale, true);

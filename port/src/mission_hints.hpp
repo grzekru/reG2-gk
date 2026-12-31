@@ -11,6 +11,8 @@ struct Hint
 {
     const wchar_t* action = nullptr;
     int model = -1;
+    const wchar_t* detail = nullptr;
+    bool horn = false;
 };
 
 inline Hint Lookup(int brief)
@@ -19,7 +21,9 @@ inline Hint Lookup(int brief)
     {
         // Downtown
         case 1131: case 1722: return {L"STEAL", 4};
-        case 1132: case 1135: case 1146: return {L"PICK UP Z-MEN", 4};
+        case 1132: return {L"PICK UP Z-MEN", 4, L"DRIVE TO THE MEETING POINT"};
+        case 1135: return {L"SOUND THE HORN", 4, L"WAIT FOR THE Z-MEN", true};
+        case 1146: return {L"GET BACK IN THE VAN", 4};
         case 1137: case 1147: return {L"DRIVE TO BANK", 4};
         case 1138: return {L"TAKE BRIEFCASE"};
         case 1139: return {L"DELIVER CASH", 4};
@@ -31,18 +35,23 @@ inline Hint Lookup(int brief)
         case 1191: case 1199: return {L"TAIL UNSEEN"};
         case 1195: return {L"MEET REFRIED NOODLE"};
         case 1197: case 1198: return {L"KILL THE TRAITOR"};
-        case 1221: case 1222: return {L"STEAL", 29};
+        case 1221: case 1222: return {L"STEAL", 29, L"AVOID THE LOONY GUARDS"};
         case 1224: return {L"EARN 5000 DOLLARS"};
         case 1225: case 1226: return {L"FIT A BOMB", 29};
         case 1227: case 1228: return {L"BOMB LOONY GARAGE", 29};
-        case 1241: case 1246: case 1247: return {L"PICK UP Z-MEN", 68};
+        case 1241: case 1246: return {L"PICK UP Z-MEN", 68, L"DRIVE TO NW ZARELLI"};
+        case 1247: return {L"SOUND THE HORN", 68, L"LET THE Z-MEN BOARD", true};
         case 1249: return {L"ATTACK LOONY GARAGE"};
-        case 1251: return {L"FIND LEFTY"};
-        case 1255: case 1256: return {L"PUNCH LEFTY"};
-        case 1258: return {L"STEAL YUTE CAR", 18};
-        case 1261: case 1266: case 1267: return {L"TAKE BOSS TO HQ", 18};
+        case 1251: return {L"FIND LEFTY", -1, L"LOOK BY THE CASINO"};
+        case 1255: case 1256: return {L"PUNCH LEFTY", -1, L"KEEP HIM ALIVE UNTIL HE TALKS"};
+        case 1258: return {L"STEAL A YUTE CAR", 18, L"GO TO THE SOUTH DOCKS"};
+        case 1261: case 1266: return {L"TAKE BOSS TO HQ", 18, L"KEEP THE YUTE CAR INTACT"};
+        case 1267: return {L"STAY IN THE CAR", 18, L"WAIT FOR THE BOSS TO GET OUT"};
         case 1262: return {L"FIND YUTE BOSS"};
-        case 1264: case 1283: case 1638: case 1690: case 1691: return {L"SOUND THE HORN"};
+        case 1264: return {L"SOUND THE HORN", 18, L"PICK UP THE YUTE BOSS", true};
+        case 1283: case 1287: return {L"SOUND THE HORN", -1, L"CALL THE LOONIES FROM THE CAR", true};
+        case 1638: case 1648: return {L"SOUND THE HORN", -1, L"CALL ZITZAKI OUTSIDE THE HOSPITAL", true};
+        case 1690: case 1691: case 1693: case 1698: return {L"SOUND THE HORN", 12, L"PICK UP SHADY AT THE STATION", true};
         case 1270: case 1273: return {L"GO TO CRUSHER", 18};
         case 1271: case 1272: case 1277: return {L"PICK UP YUTE BOSS", 18};
         case 1274: case 1697: case 1754: case 1760: case 1766: return {L"GET OUT"};
@@ -57,23 +66,24 @@ inline Hint Lookup(int brief)
         case 1314: return {L"GET GUN AND BOMBS"};
         case 1316: case 1319: return {L"PICK UP LANCE"};
         case 1318: return {L"EARN 1000 DOLLARS"};
-        case 1320: case 1322: case 1323: return {L"TAKE LANCE TO COPS"};
+        case 1320: case 1323: return {L"TAKE LANCE TO THE COMPOUND"};
+        case 1322: return {L"DROP OFF LANCE", -1, L"LEAVE HIM THE CAR"};
         case 1324: return {L"GO TO COP COMPOUND"};
         case 1325: return {L"GET OUT AND WAIT"};
-        case 1328: return {L"KILL SECOND GUARD"};
+        case 1328: return {L"SHOOT THE SECOND GUARD", -1, L"SPARE THE COP OUTSIDE"};
         case 1329: return {L"AVOID THE GUARD"};
         case 1331: return {L"BURN DOOR LOCKS"};
         case 1332: return {L"STEAL", 28};
         case 1333: case 1334: case 1335: return {L"DRIVE TO ASYLUM", 28};
         case 1341: case 1343: return {L"STEAL", 52};
-        case 1342: return {L"DELIVER", 52};
-        case 1371: return {L"GET", 34};
+        case 1342: return {L"DELIVER TO JOHNNY ZOO", 52, L"PARK IN HIS GARAGE"};
+        case 1371: return {L"GET", 34, L"PICK UP GAMA REI AT HOSPITAL"};
         case 1372: case 1373: case 1374: return {L"PICK UP GAMA REI", 34};
         case 1377: case 1378: case 1379: case 1380: return {L"DELIVER GAMA REI", 34};
-        case 1401: case 1409: return {L"DESTROY", 54};
-        case 1432: case 1435: return {L"STEAL", 70};
+        case 1401: case 1409: return {L"DESTROY", 54, L"PROTECT THE PARKED CARS"};
+        case 1432: case 1435: return {L"STEAL", 70, L"RUN OVER THREE YAKUZA"};
         case 1434: case 1437: case 1438: case 1439: case 1440: case 1441: return {L"RUN OVER YAKUZA", 70};
-        case 1442: case 1443: return {L"STEAL", 37};
+        case 1442: case 1443: return {L"STEAL", 37, L"RUN OVER THREE Z-LIEUTENANTS"};
         case 1444: case 1445: case 1446: case 1447: case 1448: case 1449: return {L"RUN OVER ZAIBATSU", 37};
         case 1463: return {L"MEET COSMO"};
         case 1464: case 1466: return {L"KILL THE HITMEN"};
@@ -83,15 +93,20 @@ inline Hint Lookup(int brief)
         case 1507: case 1536: case 1779: return {L"GET CLEAR"};
         case 1533: return {L"PLANT BOMB ON FOOT"};
         case 1538: return {L"DESTROY TRUCK", -2};
-        case 1631: case 1650: return {L"TAKE MARKED CAR", markedCar};
-        case 1636: case 1641: return {L"PICK UP ZITZAKI"};
-        case 1639: case 1642: return {L"DELIVER ZITZAKI"};
-        case 1651: case 1654: case 1658: return {L"PICK UP HIROSHI", 18};
-        case 1655: return {L"RESPRAY THE CAR", 18};
-        case 1681: return {L"STEAL", 12};
-        case 1685: case 1686: case 1688: return {L"PICK UP SHADY", 12};
+        case 1631: return {L"TAKE MARKED CAR", markedCar, L"GO TO CITY UNIVERSITY"};
+        case 1650: return {L"TAKE THE CAR AND WEAPONS", markedCar};
+        case 1636: case 1641: return {L"PICK UP ZITZAKI", -1, L"DRIVE TO DISTRICT HOSPITAL"};
+        case 1639: case 1642: return {L"DELIVER ZITZAKI", -1, L"DRIVE TO THE NEW J-LAB"};
+        case 1651: case 1659: return {L"DRIVE TO CITY BANK", 18, L"SHOOT BOTH BANK GUARDS"};
+        case 1665: return {L"SHOOT BOTH BANK GUARDS", -1, L"HIROSHI WILL COME OUT"};
+        case 1654: case 1675: return {L"PICK UP HIROSHI", 18, L"WAIT FOR HIM TO GET IN"};
+        case 1658: case 1664: return {L"GET BACK IN THE CAR", 18};
+        case 1655: case 1666: case 1668: return {L"RESPRAY THE CAR", 18, L"LOSE YOUR WANTED LEVEL"};
+        case 1681: return {L"STEAL", 12, L"GO TO ZARELLI COP STATION"};
+        case 1685: case 1686: case 1688: return {L"PICK UP SHADY", 12, L"DRIVE TO AVALON STATION"};
         case 1694: case 1695: case 1696: return {L"GO TO CRUSHER", 12};
-        case 1701: case 1703: return {L"DESTROY MARKED CAR", markedCar};
+        case 1701: return {L"DESTROY MARKED CAR", markedCar, L"TAKE OUT BOTH YAKUZA CARS"};
+        case 1703: return {L"DESTROY THE LAST CAR", markedCar};
         case 1715: case 1721: return {L"WAIT FOR GUARD", 4};
         case 1723: case 1725: case 1726: case 1727: case 1728: return {L"LOSE THE YAKUZA", 4};
         case 1741: case 1761: return {L"GET THE MARKED TAXI", 56};
@@ -113,7 +128,7 @@ inline Hint Lookup(int brief)
         case 2014: return {L"BOMB BARRICADE", 41};
         case 2022: case 2024: return {L"STEAL", 70};
         case 2023: case 2026: case 2027: return {L"RUN OVER SCIENTISTS", 70};
-        case 2028: case 2031: return {L"STEAL", 48};
+        case 2028: case 2031: return {L"STEAL", 48, L"DRIVE TO ZAIBATSU VILLAGE"};
         case 2030: case 2033: return {L"RUN OVER ZAIBATSU", 48};
         case 2051: case 2060: case 2061: return {L"KILL THE HITMEN"};
         case 2101: return {L"STEAL", 35};
@@ -125,8 +140,8 @@ inline Hint Lookup(int brief)
         case 2114: case 2123: case 2656: return {L"GET", 63};
         case 2115: case 2124: case 2128: return {L"GET BACK IN", 63};
         case 2118: return {L"DELIVER", 35};
-        case 2151: case 2152: return {L"STEAL", 54};
-        case 2153: case 2154: return {L"DELIVER", 54};
+        case 2151: case 2152: return {L"STEAL", 54, L"BREAK INTO THE ARMY BASE"};
+        case 2153: case 2154: return {L"DELIVER", 54, L"HEAD TO MOBILE RV"};
         case 2160: case 2161: case 2162: return {L"DESTROY METEORS", 48};
         case 2163: return {L"GO TO THE VILLAGE"};
         case 2165: case 2166: return {L"DESTROY Z-TYPES", 70};
@@ -134,17 +149,26 @@ inline Hint Lookup(int brief)
         case 2214: case 2229: return {L"GET ARRESTED"};
         case 2216: return {L"MEET CONTACT ON FOOT"};
         case 2217: return {L"GET UNIFORM AND GUN"};
-        case 2218: case 2219: return {L"KILL THE GUARDS"};
+        case 2218: return {L"SHOOT TO START A RIOT", -1, L"THEN KILL ALL PRISON GUARDS"};
+        case 2219: return {L"KILL ALL PRISON GUARDS"};
         case 2220: return {L"USE KEYCARD"};
         case 2224: return {L"JUMP GAP BY CAR"};
         case 2225: return {L"CHANGE CLOTHES"};
-        case 2272: return {L"STEAL", 51};
-        case 2276: case 2277: case 2279: case 2280: case 2282: case 2284: return {L"PICK UP Z-MEN", 51};
-        case 2278: case 2406: return {L"SOUND THE HORN"};
+        case 2272: return {L"STEAL", 51, L"KEEP THE TAXI INTACT"};
+        case 2276: return {L"PICK UP FIRST Z-MAN", 51, L"DRIVE TO THE CLOCK TOWER"};
+        case 2277: return {L"GET BACK IN THE TAXI", 51};
+        case 2279: case 2280: return {L"PICK UP SECOND Z-MAN", 51};
+        case 2282: return {L"PICK UP THIRD Z-MAN", 51};
+        case 2284: return {L"PICK UP LAST Z-MAN", 51};
+        case 2278: return {L"SOUND THE HORN", -1, L"WAIT FOR PASSENGERS TO BOARD", true};
+        case 2406: return {L"SOUND THE HORN", -1, L"CALL GRANPA FROM THE PICKUP", true};
         case 2286: return {L"GO TO DOCK CRANE", 51};
         case 2300: return {L"TAKE FACTORY BUS", 11};
-        case 2301: case 2303: case 2304: case 2305: return {L"PICK UP REDNECKS", 11};
-        case 2307: case 2309: return {L"PICK UP Z-MEN", 11};
+        case 2301: return {L"PICK UP REDNECKS", 11, L"DRIVE TO COBBS STORE"};
+        case 2303: return {L"GET BACK ON THE BUS", 11};
+        case 2304: case 2305: return {L"PICK UP REDNECKS", 11, L"DRIVE TO THE OL' BANJO"};
+        case 2307: return {L"PICK UP Z-MEN", 11, L"DRIVE TO ZAIBATSU VILLAGE"};
+        case 2309: return {L"PICK UP LAST Z-GROUP", 11};
         case 2311: return {L"DRIVE TO SRS LAB", 11};
         case 2312: return {L"GET OUT"};
         case 2351: case 2353: case 2354: case 2356: case 2357: case 2364: return {L"KILL ZAIBATSU"};
@@ -169,22 +193,22 @@ inline Hint Lookup(int brief)
         case 2594: case 2596: return {L"STOP SECURITY VAN", 68};
         case 2599: case 2600: return {L"DELIVER VAN", 68};
         case 2601: case 2603: case 2604: return {L"GET", 17};
-        case 2602: return {L"DELIVER", 17};
+        case 2602: return {L"DELIVER", 17, L"DRIVE TO THE VILLAGE"};
         case 2608: case 2609: case 2610: case 2611: case 2612: case 2613: return {L"BURN REDNECKS", 17};
         case 2641: return {L"FIND MARKED CAR", markedCar};
-        case 2643: case 2644: return {L"DELIVER", 41};
+        case 2643: case 2644: return {L"DELIVER", 41, L"PARK IN THE VILLAGE GARAGE"};
         case 2646: return {L"STEAL MARKED", 48};
-        case 2649: case 2650: return {L"DELIVER", 48};
+        case 2649: case 2650: return {L"DELIVER", 48, L"PARK IN THE VILLAGE GARAGE"};
         case 2651: case 2652: return {L"STEAL RED LIMO", 32};
         case 2654: case 2655: return {L"DELIVER LIMO", 32};
         case 2850: case 2870: return {L"DESTROY GENERATORS"};
         case 2856: return {L"USE ROOF RAMPS"};
         case 2871: return {L"GET BLAST SUIT"};
         case 2881: return {L"STEAL", 52};
-        case 2882: return {L"DELIVER", 52};
+        case 2882: return {L"DELIVER", 52, L"PARK IN THE Z-GARAGE"};
         case 2883: return {L"GET", 52};
         case 2884: return {L"STEAL", 84};
-        case 2885: return {L"DELIVER", 84};
+        case 2885: return {L"DELIVER", 84, L"PARK IN THE Z-GARAGE"};
         case 2886: return {L"GET", 84};
         case 2940: return {L"GO TO THE MALL"};
         case 2944: case 2945: return {L"KILL SRS ON FOOT"};
@@ -203,7 +227,8 @@ inline Hint Lookup(int brief)
         case 3171: return {L"DESTROY TRUCK", 7};
         case 3187: case 3188: case 3941: case 3944: return {L"DESTROY GENERATOR"};
         case 3243: case 3244: case 3247: case 3254: return {L"PICK UP WORKERS", 7};
-        case 3245: case 3526: return {L"SOUND THE HORN"};
+        case 3245: return {L"SOUND THE HORN", 7, L"CALL WORKERS TO THE TRUCK", true};
+        case 3526: return {L"SOUND THE HORN", -1, L"GET THE Z-DEALER'S ATTENTION", true};
         case 3248: case 3250: return {L"DELIVER WORKERS", 7};
         case 3252: case 3920: return {L"STEAL MARKED", 7};
         case 3280: return {L"FREE THE KRISHNA"};
@@ -223,7 +248,7 @@ inline Hint Lookup(int brief)
         case 3373: case 3376: case 3379: return {L"WAIT FOR KRISHNA", 86};
         case 3374: case 3375: return {L"GET", 86};
         case 3377: case 3378: return {L"TAKE THEM TO TEMPLE", 86};
-        case 3400: case 3424: return {L"GET", 11};
+        case 3400: case 3424: return {L"GET", 11, L"COLLECT PEOPLE AT BUS STOPS"};
         case 3401: case 3402: return {L"PICK UP PASSENGERS", 11};
         case 3403: return {L"DRIVE TO MEAT PLANT", 11};
         case 3404: case 3407: case 3413: return {L"CLIMB THE CAGE"};
@@ -241,12 +266,15 @@ inline Hint Lookup(int brief)
         case 3467: case 3535: case 3990: case 3991: return {L"GET OUT"};
         case 3480: case 3483: case 3995: return {L"STEAL", 12};
         case 3482: case 3484: case 3485: case 3486: case 3487: case 3489: return {L"CRUSH", 12};
-        case 3520: return {L"STEAL", 70};
+        case 3520: return {L"STEAL", 70, L"TAKE THE PARKED Z-TYPE"};
         case 3524: case 3525: case 3528: case 3530: case 3532: return {L"PICK UP DEALERS", 70};
         case 3534: case 3538: return {L"GO TO CRANE", 70};
-        case 3560: case 3561: return {L"DESTROY", 12};
+        case 3560: return {L"DESTROY TWO COP CARS", 12, L"FINISH WITHIN FIVE MINUTES"};
+        case 3561: return {L"DESTROY ONE MORE COP CAR", 12};
         case 3565: return {L"DESTROY", 52};
-        case 3569: case 3570: return {L"DESTROY", 84};
+        case 3566: return {L"DESTROY ONE MORE VAN", 52};
+        case 3569: return {L"DESTROY TWO AGENT CARS", 84};
+        case 3570: return {L"DESTROY LAST AGENT CAR", 84};
         case 3610: case 3612: return {L"USE CAR BOMB ON BUS", 86};
         case 3680: case 3681: case 3685: case 3686: case 3687: case 3688: case 3689: case 3690:
             return {L"KILL GANG BOSSES"};
@@ -307,7 +335,7 @@ inline Hint Lookup(int brief)
         case 7008: return {L"GO TO CRUSHER", 12};
         case 7009: return {L"WAIT FOR GUARD", 4};
         case 7010: return {L"PICK UP Z-MEN", 68};
-        case 7011: return {L"SOUND THE HORN"};
+        case 7011: return {L"GET IN AND SOUND THE HORN", -1, nullptr, true};
         case 7013: return {L"TAKE BOSS TO HQ", 18};
         case 7014: return {L"GO TO CRUSHER", 18};
         case 7015: return {L"PICK UP Z-MEN", 4};
@@ -319,6 +347,8 @@ inline Hint Lookup(int brief)
 struct State
 {
     int base = 0;
+    unsigned title = 0;
+    int hornTicks = 0;
     Hint current;
 
     // Script checks run on different ticks. Match only a recently
@@ -334,6 +364,8 @@ struct State
 
     void Tick()
     {
+        if (hornTicks > 0)
+            --hornTicks;
         for (Check* check : {&car, &person, &required})
             if (check->ticks > 0)
                 --check->ticks;
@@ -345,12 +377,25 @@ struct State
     {
         if (!Contains(cmd))
             return;
+        hornTicks = 0;
         current = Lookup(id);
         car = person = required = {};
     }
 
+    // A job can poll the horn without issuing a new briefing.
+    void CheckHorn(int cmd, bool sounded)
+    {
+        if (!Contains(cmd))
+            return;
+        hornTicks = sounded ? 0 : 12;
+        if (sounded && current.horn)
+            current = {};
+    }
+
     Hint Resolve(const void* pedTarget, const void* carTarget) const
     {
+        if (hornTicks && !current.horn)
+            return {L"SOUND THE HORN", current.model, nullptr, true};
         if (current.action)
             return current;
         if (pedTarget && person.ticks && person.target == pedTarget)
