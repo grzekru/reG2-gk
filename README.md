@@ -22,9 +22,9 @@ Open **Options → Camera** to choose **Original**, **Centred**, **Locked** or *
 | `V` | Switch between Chase and the last overhead mode |
 | `[` / `]` | Decrease or increase tilt by 1° in Chase, from 0° to 45° with a default of 32° |
 | `-` / `=` | Zoom out or in for your current travel mode |
-| Left / Right on foot | Strafe in Chase without turning. Add forward or back to move diagonally |
+| Left / Right on foot | Strafe when both Chase and Mouse Turn are active. Add forward or back to move diagonally |
 
-Under **Camera → On Foot**, enable **Mouse Turn** to steer by moving the mouse horizontally. This is especially useful with Classic controls, where left and right now strafe in Chase. **Turn Speed** ranges from 25% to 200% and defaults to 100%. Neither setting changes vehicle steering or turret controls. With Twin Stick, aiming independently pauses camera rotation.
+**Camera → On Foot → Mouse Turn** lets you steer by moving the mouse horizontally. With Mouse Turn off, Classic controls keep left and right for turning even in Chase. Overhead views retain the usual movement controls. **Turn Speed** ranges from 25% to 200% and defaults to 100%. Neither setting changes vehicle steering or turret controls. With Twin Stick, aiming independently pauses camera rotation.
 
 [See Tilt in the Residential District](#screenshots)
 
@@ -60,7 +60,7 @@ Every single-player mission features English voice acting generated with ElevenL
 
 ### GPS navigation
 
-- **GPS MAP** draws the route on the minimap and city map. The minimap and all three GPS switches start on.
+- **GPS MAP** draws the route on the minimap and city map. All three GPS switches start on. Enable the minimap under **Options → Display** to see it alongside the street arrows.
 - **GPS STREET** draws translucent arrows directly on the ground. All three GPS switches work independently under **Options → Display**.
 - **GPS DISTANCE** shows the remaining route length in small text in the bottom-right corner. It counts map blocks along the route, including turns, jumps and elevation changes.
 - **Route colours** distinguish road driving (turquoise) from off-road driving and walking (yellow). A second orange chevron marks a jump. The walking section remains visible while you drive. GPS switches to walking mode when you get out.
@@ -79,7 +79,9 @@ Every single-player mission features English voice acting generated with ElevenL
 ### Controls and defaults
 
 - **Camera zoom** in single player works on foot and in vehicles. Press **+** (or **=**) to zoom in and **−** to zoom out. The numeric keypad works too. Camera Zoom (on foot) and Car Zoom (in vehicles) are saved independently. Both range from −15 to +5. Zero restores the standard scale. Zooming out raises the camera while keeping the original field of view. Speed can still pull the camera back while driving. Custom bindings take priority.
-- **Classic controls** are the default in both Classic and Enhanced. Mouse aiming starts off. Select **Options → Controls → Twin Stick** to enable it.
+- **New installations** start in English with Enhanced graphics, a 120 FPS limit, VSync off and the day-night cycle. Autosave, job retries and frenzy respawns are enabled. Car and location banners start hidden.
+- **Classic controls** start with Mouse Turn enabled. Select **Options → Controls → Twin Stick** and disable Mouse Turn for mouse aiming. The camera starts overhead with zoom at −5 on foot and in vehicles.
+- **Sound** starts at 88 of 127 for effects and music, and 127 for dubbing.
 - **Existing settings** are preserved when you update the game.
 
 ## Screenshots

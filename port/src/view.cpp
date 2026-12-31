@@ -46,7 +46,7 @@ void SetFreeAim(bool aiming)
     sFreeAim = aiming;
 }
 
-static s32 HeadingOffset()
+s32 HeadingOffset()
 {
     return static_cast<s32>(roundf(sHeading * (1440 / kTurn))) % 1440 - 720;
 }

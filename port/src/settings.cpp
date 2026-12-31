@@ -834,7 +834,7 @@ s32 ScreenDefault(Id id)
     {
         return 1;
     }
-    return id == kLighting || id == kExplodingScores || id == kVsync || id == kClock || id == kAimCamera || id == kStrafeAnimation || id == kCrosshair || id == kBlood || id == kUpdateCheck ? 1 : 0;
+    return id == kLighting || id == kExplodingScores || id == kClock || id == kAimCamera || id == kStrafeAnimation || id == kCrosshair || id == kBlood || id == kUpdateCheck ? 1 : 0;
 }
 
 s32 Screen(Id id)
@@ -1924,7 +1924,6 @@ void ApplyStyle(Style style)
     {
         SetStyleSetting(kFrameLimit, 0);
     }
-    SetStyleSetting(kVsync, 1);
     port_ApplyVsync();
     PortFrameLoop::ApplySettings();
 #else

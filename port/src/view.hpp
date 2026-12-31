@@ -12,6 +12,7 @@ namespace PortView
 void BeginDraw();
 void EndWorld();
 bool Chasing();
+s32 HeadingOffset();
 void SetFreeAim(bool aiming);
 void TransformMarker(Fix16& x, Fix16& y, Ang16& rotation);
 void LayerBounds(f32 depth, s32& left, s32& top, s32& right, s32& bottom);

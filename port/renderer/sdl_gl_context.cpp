@@ -260,7 +260,7 @@ IGLContext* CreateGLContext(SDL_Window* pWindow, const char** ppError)
 #if !defined(__EMSCRIPTEN__)
     // In a browser the page's frames pace the game (web/src/web_platform.cpp); SDL's swap interval there sets a
     // main loop timing the port does not use.
-    SDL_GL_SetSwapInterval(1);
+    SDL_GL_SetSwapInterval(0);
 #endif
     PresentLog::Attach(pWindow);
     return new SDLGLContext(pWindow, ctx);

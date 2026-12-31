@@ -161,11 +161,19 @@ Ped* PlayerPed()
     return PortSettings::TwinStick() ? ControlledPed() : NULL;
 }
 
-// The chase camera shares twin-stick walking, but classic controls keep
-// their own aiming and weapon behaviour.
+bool ChaseStrafe()
+{
+#if defined(GTA2_PORT_SDL)
+    return PortView::Chasing() && PortSettings::MouseTurn() && !port_PadMode();
+#else
+    return false;
+#endif
+}
+
+// Only mouse steering in chase view borrows twin-stick walking in Classic.
 Ped* WalkingPed()
 {
-    Ped* pPed = PortView::Chasing() ? ControlledPed() : PlayerPed();
+    Ped* pPed = ChaseStrafe() ? ControlledPed() : PlayerPed();
     return pPed && pPed->mGameObject && !pPed->get_car() ? pPed : NULL;
 }
 
@@ -640,7 +648,7 @@ void TrackMove(const Ped* pPed)
 // Scale the applied turn, leaving the classic control's acceleration untouched.
 Ang16 ClassicTurn(const Ped* ped, Ang16 input)
 {
-    if (ped != ControlledPed() || ped->get_car() || PortSettings::TwinStick() || PortView::Chasing())
+    if (ped != ControlledPed() || ped->get_car() || PortSettings::TwinStick() || ChaseStrafe())
         return input;
     const s32 speed = PortSettings::FootTurnSpeed();
     if (speed == 100 && !sMouseTurn)
@@ -669,9 +677,14 @@ void PedControls(Player* pPlayer, Ped* pPed)
     sMouseTurn = static_cast<s32>(floorf(units + 0.5f));
     sTurnRemainder = units - sMouseTurn;
     const bool twin = PortSettings::TwinStick();
-    const bool chase = PortView::Chasing();
-    if (!twin && !chase)
+    const bool strafe = ChaseStrafe();
+    static bool held;
+    static s32 basis, previous;
+    if (!twin && !strafe)
+    {
+        held = false;
         return;
+    }
     Char* pChar = pPed->mGameObject;
     // Classic controls already include the pad and alternate key bindings.
     f32 mx = 0, my = 0, ax = 0, ay = 0;
@@ -690,19 +703,30 @@ void PedControls(Player* pPlayer, Ped* pPed)
     const bool aiming = sAimSteps > 0;
     PortView::SetFreeAim(aiming);
     const s32 rotation = pChar->mRotation.rValue;
-    const bool strafe = chase || relative;
+    // A held twin-stick direction stays fixed in the world while the camera
+    // turns to follow it. A new direction starts relative to the screen.
+    if (!strafe && PortView::Chasing() && moving)
+    {
+        if (!held || aiming || abs(Diff(move, previous)) > 90)
+            basis = PortView::HeadingOffset();
+        previous = move;
+        move = (move + basis + 1440) % 1440;
+        held = true;
+    }
+    else
+        held = false;
+
     s32 turn = 0;
-    if (relative)
-        turn = Diff(sMouseTurn, 0);
-    else if (aiming || (moving && !strafe))
+    if (aiming || (moving && !strafe))
     {
         turn = Diff(aiming ? sAim : move, rotation);
         const s32 limit = static_cast<s32>(roundf(kTurnStep * speed));
         if (!sMouse)
             turn = turn > limit ? limit : (turn < -limit ? -limit : turn);
     }
-    // In chase view only aim changes the facing. Rotate the movement vector
-    // once, including diagonals, without feeding the camera's lag into it.
+    if (relative)
+        turn = Diff(turn + sMouseTurn, 0);
+    // With mouse steering in chase view, walk relative to the facing.
     if (strafe)
         move = (move + rotation + turn + 2160) % 1440;
     const bool jumping = pChar->GetCharState() == Char_B4_state::Jumping_15;

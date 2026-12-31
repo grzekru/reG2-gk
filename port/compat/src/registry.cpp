@@ -243,6 +243,39 @@ bool ChooseLanguage()
     return false;
 }
 
+// Seed a new installation only. Existing profiles keep their saved choices,
+// including the original migration rules for older zoom settings.
+void SetFirstRunPreferences()
+{
+    const auto set = [](Key& key, const char* name, DWORD value)
+    {
+        SetValue(key, name, REG_DWORD, &value, sizeof(value));
+    };
+    Key& screen = GetKey("HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Screen");
+    set(screen, "port_style_chosen", 1);
+    set(screen, "gl_preset", 1); // Enhanced supplies the individual graphics defaults.
+    set(screen, "lighting", 2);
+    set(screen, "port_max_fps", 120);
+    set(screen, "port_vsync", 0);
+    set(screen, "port_autosave", 1);
+    set(screen, "port_retry", 1);
+    set(screen, "port_kf_respawn", 1);
+    set(screen, "camera_zoom", static_cast<DWORD>(-5));
+    set(screen, "port_car_zoom_level", static_cast<DWORD>(-5));
+    set(screen, "port_mouse_turn", 1);
+    set(screen, "port_minimap", 0);
+    set(screen, "port_car_names", 0);
+    set(screen, "port_location_names", 0);
+
+    Key& sound = GetKey("HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Sound");
+    set(sound, "SFXVol", 88);
+    set(sound, "CDVol", 88);
+    set(sound, "DubbingVol", 127);
+
+    Key& option = GetKey("HKLM\\SOFTWARE\\DMA Design Ltd\\GTA2\\Option");
+    SetValue(option, "language", REG_SZ, "e", sizeof("e"));
+}
+
 void Load()
 {
     if (sLoaded)
@@ -254,6 +287,7 @@ void Load()
     if (!f)
     {
         SetDefaults();
+        SetFirstRunPreferences();
         EnableMovieOnce();
         ChooseLanguage();
         Save();

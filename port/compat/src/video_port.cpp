@@ -397,7 +397,7 @@ void port_ApplyVsync()
     {
         return;
     }
-    if (!ScreenGet("port_vsync", 1))
+    if (!ScreenGet("port_vsync", 0))
     {
         SDL_GL_SetSwapInterval(0);
     }
