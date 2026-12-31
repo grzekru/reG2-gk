@@ -54,6 +54,20 @@ int main()
         assert(length(0, 0, 1, 2, 0, -1, true) == 5);
         assert(length(0, 0, 1, 2, 0, -1) == (wall ? 4u : 3u));
     }
+    // Both endpoints are on pavement. Use the parallel road even for a
+    // short drive (15 vs 48), and leave it only at the destination.
+    map.Reset();
+    for (int x = 0; x <= 6; ++x)
+    {
+        map.Add(x, 0, 0, false);
+        map.Add(x, 1, 0);
+    }
+    const auto& parallel = map.Route(.5f, .5f, 1, 6.5f, .5f, 1, true);
+    assert(parallel.size() == 9 && map.DrivingSteps() == 8);
+    for (size_t i = 1; i + 1 < parallel.size(); ++i)
+        assert(map.At(parallel[i]).road);
+    assert(length(0, 0, 1, 6, 0, 1) == 7);
+
     // A clear square is walkable in all four diagonal directions.
     // Cars still follow the orthogonal edges. A fence on either side
     // of the corner forces the walker around the remaining open side.
@@ -301,6 +315,53 @@ int main()
     map.Add(1, 0, 5, false, 0, 0, .25f, -.5f);
     assert(length(0, 0, 5, 1, 0, 5) == 1);
 
+    // Residential token 38. Roll west onto the northbound street. The
+    // driver must have room to land before turning, regardless of HP.
+    for (int depth : {1, 2})
+    for (int obstacle = 0; obstacle <= 5; ++obstacle)
+    {
+        map.Reset();
+        map.Add(148, 179, 3, false);
+        map.Add(147, 179, 3, false);
+        const int end = 147 - depth - 2;
+        for (int x = 146; x >= end; --x)
+            map.Add(x, 179, 3 - depth, x <= 144, obstacle == 1 && x == end ? 2 : 0,
+                    obstacle == 2 && x == end ? 2 : 4);
+        map.Add(end, 178, 3 - depth);
+        if (obstacle == 3) map.SetFaces(146, 179, 3, 2);
+        if (obstacle == 4) map.SetFaces(145, 179, 3 - depth, 0, true);
+        if (obstacle == 5) map.Add(145, 179, 4, false);
+        const auto& route = map.Route(148.5f, 179.5f, 4, end + .5f, 178.5f, 4 - depth, true, 1);
+        assert(!map.NeedsCarJump());
+        if (obstacle)
+            assert(map.IsPartial() || map.DrivingSteps() < route.size() - 1);
+        else
+        {
+            assert(!map.IsPartial() && map.DrivingSteps() == size_t(depth + 4));
+            for (int i = 0; i <= depth + 3; ++i)
+                assert(map.At(route[i]).x == 148 - i && map.At(route[i]).y == 179);
+        }
+    }
+
+    // Cars can roll off every level, including the top of the map.
+    // A blocked landing must not expose a road hidden underneath.
+    for (int depth = 3; depth <= 7; ++depth)
+    for (bool blocked : {false, true})
+    {
+        map.Reset();
+        map.Add(4, 0, depth, false);
+        for (int y = 1; y <= 4; ++y)
+            map.Add(4, y, 0);
+        if (blocked)
+            map.Add(4, 1, 2, false);
+        const auto& route = map.Route(4.5f, .5f, depth + 1, 4.5f, 4.5f, 1, true, 1);
+        assert(map.IsPartial() == blocked);
+        if (!blocked)
+            assert(route.size() == 5 && map.DrivingSteps() == 4 && !map.NeedsCarJump());
+        map.Route(4.5f, .5f, depth + 1, 4.5f, 4.5f, 1, false, 1);
+        assert(map.IsPartial());
+    }
+
     // A flat two-level drop costs a health reserve. Re-evaluate the same
     // target when the player loses health, including consecutive drops.
     map.Reset();
@@ -410,7 +471,33 @@ int main()
         assert(length(63, 51, 2, 64, 61, 2) > 100 && !map.NeedsCarJump());
     }
 
-    // Mobile RV Park token 9. The first roof launches the car again.
+    // Mobile RV Park token 9. Prefer a single diagonal drive off the
+    // bridge, then walk along the west roof and off its high edge.
+    for (bool car : {false, true})
+    {
+        map.Reset();
+        for (int y = 46; y <= 61; ++y)
+            for (int x = 16; x <= 19; ++x)
+                map.Add(x, y, 4);
+        map.Add(17, 68, 3, false, 0, 0, .75f, 0, .5f);
+        map.Add(17, 78, 3, false, 0, 0, .25f, 0, -.5f);
+        for (int y = 70; y <= 76; ++y)
+        {
+            map.Add(11, y, 3, false, 0, 0, .25f, .5f);
+            map.Add(12, y, 3, false, 0, 0, .75f, .5f);
+        }
+        map.Add(13, 76, 2, false);
+        map.Add(14, 76, 2, false);
+        PortMinimap::LoadCityFlights(map, "data\\ste.scr");
+        const auto& route = map.Route(17.5f, 46.5f, 5, 14.5f, 76.5f, 3, car, 100);
+        assert(!map.IsPartial() && map.CarJumpsLeft() == 1);
+        const auto park = map.DrivingSteps();
+        assert(map.At(route[park]).x == 11 && map.At(route[park]).y == 70);
+        for (size_t i = park + 1; i < route.size(); ++i)
+            assert(!map.IsJump(map.At(route[i - 1]), map.At(route[i])));
+    }
+
+    // Without the west landing the first roof launches the car again.
     // If already on foot there, the high corners meet above the side walls.
     for (int fence : {0, 1, 2})
     {
@@ -656,6 +743,26 @@ int main()
     map.Add(6, 44, 1);
     map.Add(5, 44, 2);
     assert(length(6, 45, 3, 5, 44, 3) == 2);
+
+    // Residential, heading to token 40. Jump around the tower from
+    // (64.7, 124.3), keeping clear of its east and north walls.
+    for (bool blocked : {false, true})
+    {
+        map.Reset();
+        map.Add(64, 124, 4, false);
+        map.Add(63, 123, 4, false);
+        map.Add(63, 124, 6, false);
+        map.SetFaces(63, 124, 5, 6);
+        map.SetFaces(63, 124, 6, 6);
+        map.Add(64, 123, 1, false);
+        if (blocked)
+            map.SetFaces(64, 123, 5, 8);
+        assert(length(64, 124, 5, 63, 123, 5) == (blocked ? 1u : 2u));
+        assert(map.IsPartial() == blocked);
+        assert(map.IsJump(map.At(0), map.At(1)));
+        assert(map.CornerOffset(map.At(0), map.At(1)) == (blocked ? 0.f : -.2f));
+        assert(map.CornerOffset(map.At(1), map.At(0)) == (blocked ? 0.f : .2f));
+    }
 
     // Xenoton: a two-tile walkway crosses above the existing pavement.
     map.Reset();

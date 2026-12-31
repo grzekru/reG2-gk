@@ -16,8 +16,12 @@ inline void LoadCityFlights(RoadMap& map, const char* script)
     }
     else if (!std::strcmp(script, "data\\ste.scr"))
     {
-        // Mobile RV Park. Drive south off the elevated highway. The first
-        // sloping roof launches the car again onto the roof by the token.
+        // Mobile RV Park. GT24640 from (19.5, 54.5), heading 1328/1440.
+        // Cross the bridge diagonally, roll over the flat roof and stop
+        // on the west roof. The rest of the route is walkable.
+        map.AddRun({{19, 54, 5}, {19, 55, 5}, {18, 56, 5}, {18, 57, 5},
+                    {17, 58, 5}, {17, 59, 5}, {16, 60, 5}, {16, 61, 5}, {11, 70, 3.25f}}, true);
+        // Keep the two-flight approach for roofs across the courtyard.
         std::vector<RoadMap::Checkpoint> roofs;
         for (int y = 46; y <= 61; ++y)
             roofs.push_back({17, y, 5});

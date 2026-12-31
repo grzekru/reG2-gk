@@ -832,7 +832,9 @@ static void DrawStreetRoute()
         const bool gap = length > 1.5f;
         // Keep the last direction visible in front of the player.
         const f32 offset = jump && gap ? .34f : finalStep ? .4f : 0.f;
-        const f32 x = n.x + .5f + dx * offset, y = n.y + .5f + dy * offset;
+        const f32 corner = jump ? sRoads.CornerOffset(n, next) : 0.f;
+        const f32 x = n.x + .5f + dx * offset + stepX * corner;
+        const f32 y = n.y + .5f + dy * offset - stepY * corner;
         f32 sx, sy, edge, unused;
         PortView::GroundToScreen(x, y, n.height, &sx, &sy);
         PortView::GroundToScreen(x + .5f, y, n.height, &edge, &unused);

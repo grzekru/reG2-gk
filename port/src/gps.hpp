@@ -204,7 +204,7 @@ class RoadMap
     // Char::DoJump travels about 1.25 blocks. From the centre this reaches
     // a neighbouring tile (including diagonally). A full gap requires a
     // straight jump from the lip. Use the actual ramp edges, not tile Z.
-    int Landing(const Node& n, int dx, int dy, int span) const
+    int Landing(const Node& n, int dx, int dy, int span, int* openSide = nullptr) const
     {
         const int x = n.x + dx * span, y = n.y + dy * span;
         if (x < 0 || x >= width || y < 0 || y >= width)
@@ -233,16 +233,21 @@ class RoadMap
             const bool clearY = ClearFlight(b, level, (back & 12u) | (forward & 3u));
             if (!clearX && !clearY)
                 return -1;
-            // A crate on one side leaves room to jump over the open
-            // side of the corner between two level platforms. A fence
-            // alone is not a crate. Keep the normal checks for drops.
+            // Shift the takeoff away from a crate or a building corner.
+            // Require a solid corner, not just a fence across the gap.
             offset = !clearX || !clearY;
             if (offset)
             {
                 const int side = level * area + (clearX ? b : a);
-                if (n.riseX || n.riseY || index[side] < 0 || nodes[index[side]].height != lip + 1 ||
-                    index[side - area] < 0 || nodes[index[side - area]].walls != 15)
+                const bool crate = index[side] >= 0 && nodes[index[side]].height == lip + 1 &&
+                                   index[side - area] >= 0 && nodes[index[side - area]].walls == 15;
+                const unsigned corner = clearX ? (back & 12u) | (forward & 3u) : (back & 3u) | (forward & 12u);
+                const bool building = level < 7 && (faces[side] & faces[side + area] & corner) == corner &&
+                                      index[side + area] >= 0 && nodes[index[side + area]].height == lip + 2;
+                if (n.riseX || n.riseY || (!crate && !building))
                     return -1;
+                if (openSide)
+                    *openSide = clearX ? 1 : -1;
             }
         }
         else if (span == 2 && !ClearFlight(cell - dx - dy * width, level, forward | back))
@@ -286,12 +291,57 @@ class RoadMap
         int landing;
         int flights = 1;
         bool shortRun = false;
+        bool parkOnLanding = false;
         std::vector<int> approach; // backwards from the last lip to the start of the run-up
     };
 
     std::vector<CarJump> measured;
     static constexpr int runUp = 20;
     static constexpr int lowerSpan = 9; // eight open tiles to a deck one level down
+
+    // At low speed a car still travels several tiles before it can steer.
+    // Require a continuous lower deck and a clear corridor above it.
+    int CarDrop(const Node& n, int dir, int cell, int step, int& cost) const
+    {
+        if (n.z < 1 || n.height != n.z + 1 || n.riseX || n.riseY ||
+            index[n.z * area + cell] >= 0)
+            return -1;
+        // Use the first surface below the edge, regardless of fall height.
+        int deck = n.z - 1;
+        while (deck >= 0 && index[deck * area + cell] < 0)
+            --deck;
+        const int span = deck == n.z - 1 ? 3 : 4;
+        if (deck < 0 || (dir == 0 && n.x < span) ||
+            (dir == 1 && n.x + span >= width))
+            return -1;
+        const unsigned forward = 1u << dir, back = 1u << (dir ^ 1);
+        const Node* prev = &n;
+        int id = -1;
+        cost = 32;
+        for (int i = 0; i < span; ++i, cell += step)
+        {
+            if (cell < 0 || cell >= area)
+                return -1;
+            const int floor = deck * area + cell;
+            id = index[floor];
+            if (id < 0 || (faces[floor] & hazard))
+                return -1;
+            const Node& to = nodes[id];
+            if (to.height != deck + 1 || to.riseX || to.riseY ||
+                (prev->walls & forward) || (to.walls & back) ||
+                ((prev->road || to.road) && !CanDrive(*prev, to, dir)))
+                return -1;
+            for (int z = deck + 1; z <= n.z + 1 && z < 8; ++z)
+            {
+                const int at = z * area + cell;
+                if (index[at] >= 0 || (faces[at] & (forward | back | hazard)))
+                    return -1;
+            }
+            cost += to.road ? 1 : 8;
+            prev = &to;
+        }
+        return id;
+    }
 
     int CarLanding(const Node& n, int dir) const
     {
@@ -561,6 +611,11 @@ class RoadMap
             }
             if (ramps && motor)
             {
+                // A narrow landing may leave room to get out but not to turn.
+                // The walking transfer above remains available.
+                const auto arrival = jumpTo.find(from);
+                if (arrival != jumpTo.end() && arrival->second->parkOnLanding)
+                    continue;
                 const auto range = jumpsFrom.equal_range(from);
                 for (auto it = range.first; it != range.second; ++it)
                 {
@@ -602,7 +657,14 @@ class RoadMap
                 int cell = n.y * width + n.x + steps[dir];
                 if (cell < 0 || cell >= area)
                     continue;
-                if (ramps && motor)
+                if (motor && driving)
+                {
+                    int dropCost;
+                    const int end = CarDrop(n, dir, cell, steps[dir], dropCost);
+                    if (end >= 0)
+                        relax(end, dropCost * stepCost);
+                }
+                else if (ramps && motor)
                 {
                     // An open one-level ledge can lead onto the run-up.
                     if (!n.riseX && !n.riseY && n.z > 0 && n.z < 7 && index[n.z * area + cell] < 0)
@@ -612,9 +674,7 @@ class RoadMap
                         if (down >= 0 && nodes[down].height == n.height - 1 &&
                             !(faces[below] & hazard) && !(nodes[down].walls & (1u << (dir ^ 1))) &&
                             !(faces[(n.z + 1) * area + cell] & (1u << (dir ^ 1))))
-                            // Rolling off an open edge needs no run-up. A driver
-                            // can stay in the car instead of walking this drop.
-                            relax(down, (driving ? 32 : 512) * stepCost, !driving);
+                            relax(down, 512 * stepCost, true);
                     }
                 }
                 for (int z = n.z - 1; z <= n.z + 1; ++z)
@@ -631,11 +691,9 @@ class RoadMap
                         continue;
                     if (motor && n.road && to.road && !CanDrive(n, to, dir))
                         continue;
-                    // Prefer a legal detour to leaving the road and rejoining it a few tiles later.
-                    int distance = (motor && !to.road ? 8 : 1) * stepCost;
-                    if (motor && n.road && !to.road)
-                        distance += 256 * stepCost;
-                    relax(id, distance);
+                    // Charge for distance off road, not surface changes. Equal
+                    // exit and return fees of opposite sign cancel on a round trip.
+                    relax(id, (motor && !to.road ? 8 : 1) * stepCost);
                 }
             }
         }
@@ -653,6 +711,16 @@ class RoadMap
             {
                 const auto& approach = flight->second->approach;
                 path.insert(path.end(), approach.begin(), approach.end());
+            }
+            else if (useCar && id < count && parent[id] >= 0 && LongGap(nodes[parent[id]], nodes[id]))
+            {
+                // Restore the straight roll-out as driving arrows, not a ramp jump.
+                const Node& lip = nodes[parent[id]];
+                const Node& end = nodes[id];
+                const int step = end.x != lip.x ? (end.x > lip.x ? 1 : -1) : (end.y > lip.y ? width : -width);
+                const int span = std::abs(end.x - lip.x) + std::abs(end.y - lip.y);
+                for (int k = 1; k < span; ++k)
+                    path.push_back(index[end.z * area + end.y * width + end.x - k * step]);
             }
         }
         std::reverse(path.begin(), path.end());
@@ -714,9 +782,33 @@ class RoadMap
         return !a.riseX && !a.riseY && !b.riseX && !b.riseY && a.height - b.height == 2.f;
     }
 
+    // Place the front chevron over the takeoff line on the open side.
+    float CornerOffset(const Node& a, const Node& b) const
+    {
+        const int dx = b.x - a.x, dy = b.y - a.y;
+        int side = 0;
+        if (std::abs(dx) != 1 || std::abs(dy) != 1 || a.height != b.height ||
+            Landing(a, dx, dy, 1, &side) < 0)
+            return 0.f;
+        return side * .2f;
+    }
+
     bool IsJump(const Node& a, const Node& b) const
     {
         const int dx = b.x - a.x, dy = b.y - a.y;
+        // Walking off the high edge of a ramp carries the player across
+        // the first tile of a continuous lower deck without pressing jump.
+        if (std::abs(dx) + std::abs(dy) == 2 && (!dx || !dy) &&
+            (a.riseX * dx + a.riseY * dy) == 1.f && !b.riseX && !b.riseY &&
+            a.height + .25f == b.height + 1.f)
+        {
+            const int mid = Landing(a, dx / 2, dy / 2, 1);
+            const unsigned forward = dx < 0 ? 1u : dx > 0 ? 2u : dy < 0 ? 4u : 8u;
+            const unsigned back = ((forward & 5u) << 1) | ((forward & 10u) >> 1);
+            if (mid >= 0 && nodes[mid].height == b.height && !nodes[mid].riseX && !nodes[mid].riseY &&
+                !(nodes[mid].walls & forward) && !(b.walls & back))
+                return false;
+        }
         if (LongGap(a, b))
             return true;
         if (dx && dy)
@@ -736,9 +828,10 @@ class RoadMap
 
     // A continuous drive over multiple ramps. Intermediate landings
     // are part of the manoeuvre and cannot be entered from a side road.
-    void AddRun(const std::vector<Checkpoint>& run)
+    void AddRun(const std::vector<Checkpoint>& run, bool parkOnLanding = false)
     {
         CarJump jump;
+        jump.parkOnLanding = parkOnLanding;
         jump.flights = 0;
         for (const auto& point : run)
         {
