@@ -1,8 +1,10 @@
 #pragma once
 #include "gps.hpp"
 #include <atomic>
-#include <chrono>
-#include <future>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <thread>
 #include <limits>
 
 namespace PortMinimap
@@ -22,7 +24,37 @@ class TokenGPS
 
   private:
     std::atomic<unsigned> generation{0};
-    std::future<Result> pending;
+    // The game owns idle. The worker exclusively owns active from the
+    // notification until it publishes ready. No lock is held during Find.
+    std::unique_ptr<Result> idle, active;
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::thread worker;
+    std::atomic<bool> ready{false};
+    bool queued = false, stopping = false;
+    Origin origin{};
+    std::vector<Token> targets;
+    unsigned submitted = 0;
+    static constexpr int direct = std::numeric_limits<int>::max();
+    bool hunt = false;
+    struct Gate { int x, y, z, face; bool open; };
+    std::vector<Gate> changedGates;
+
+    void Run()
+    {
+        for (;;)
+        {
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                wake.wait(lock, [&] { return queued || stopping; });
+                if (stopping)
+                    return;
+                queued = false;
+            }
+            *active = Find(std::move(active->route), origin, std::move(targets), submitted);
+            ready.store(true);
+        }
+    }
 
     Result Find(RoadMap roads, Origin from, std::vector<Token> tokens, unsigned request) const
     {
@@ -73,24 +105,101 @@ class TokenGPS
     }
 
   public:
-    ~TokenGPS() { Cancel(); }
-    void Cancel() { ++generation; }
-    bool Busy() const { return pending.valid(); }
-
-    // Only the game thread submits and polls. The worker owns its map and
-    // coordinates, never pointers to live sprites, doors or the player.
-    void Start(const RoadMap& roads, Origin from, std::vector<Token> tokens)
+    ~TokenGPS()
     {
-        if (!Busy() && !tokens.empty())
-            pending = std::async(std::launch::async, &TokenGPS::Find, this, roads, from, std::move(tokens), generation.load());
+        Cancel();
+        if (worker.joinable())
+        {
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                stopping = true;
+            }
+            wake.notify_one();
+            worker.join();
+        }
+    }
+    void Cancel() { ++generation; }
+    void CancelHunt() { if (hunt) Cancel(); }
+    bool Busy() const { return active != nullptr; }
+
+    // Snapshot the graph at level load. Reuse it for successive searches.
+    void Prepare(const RoadMap& roads)
+    {
+        Cancel();
+        changedGates.clear();
+        idle = std::make_unique<Result>();
+        idle->route = roads;
+        if (!worker.joinable())
+            worker = std::thread(&TokenGPS::Run, this);
     }
 
-    bool Poll(const RoadMap& roads, Result& result)
+    // A gate can change during a search. Apply it only to an idle
+    // snapshot, never to the graph currently being read by the worker.
+    void SetGate(RoadMap& roads, int x, int y, int z, int face, bool open)
     {
-        if (!Busy() || pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            return false;
-        result = pending.get();
-        return result.generation == generation.load() && result.gates == roads.GateRevision() && result.token.id >= 0;
+        const auto revision = roads.GateRevision();
+        roads.SetGate(x, y, z, face, open);
+        if (revision == roads.GateRevision())
+            return;
+        if (idle)
+            idle->route.SetGate(x, y, z, face, open);
+        else if (active)
+            changedGates.push_back({x, y, z, face, open});
+    }
+
+    void Start(const RoadMap& roads, Origin from, std::vector<Token> tokens)
+    {
+        if (Busy() || tokens.empty())
+            return;
+        if (!idle || idle->route.GateRevision() != roads.GateRevision())
+            Prepare(roads);
+        hunt = tokens.front().id != direct;
+        active = std::move(idle);
+        origin = from;
+        targets = std::move(tokens);
+        submitted = generation.load();
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            queued = true;
+        }
+        wake.notify_one();
+    }
+
+    // The returned result belongs to the game until Start or Prepare.
+    Result* Poll(const RoadMap& roads)
+    {
+        if (!Busy() || !ready.load())
+            return nullptr;
+        ready.store(false);
+        if (idle) // a different level was prepared during this search
+        {
+            active.reset();
+            return nullptr;
+        }
+        idle = std::move(active);
+        for (const Gate& gate : changedGates)
+            idle->route.SetGate(gate.x, gate.y, gate.z, gate.face, gate.open);
+        changedGates.clear();
+        return idle->generation == generation.load() && idle->gates == roads.GateRevision() &&
+               idle->token.id >= 0 ? idle.get() : nullptr;
+    }
+
+    // A single destination shares the hunt worker. Check against the live
+    // target and player before replacing the route currently being drawn.
+    bool Update(RoadMap& roads, Origin from, float x, float y, float z)
+    {
+        Result* result = Poll(roads);
+        if (result && result->token.id == direct && result->route.Targets(x, y, z) &&
+            result->route.Advance(from.x, from.y, from.z, from.car, from.health))
+        {
+            roads.TakeRoute(result->route);
+            return true;
+        }
+        if (roads.Targets(x, y, z) && roads.Advance(from.x, from.y, from.z, from.car, from.health))
+            return true;
+        if (!Busy())
+            Start(roads, from, {{direct, x, y, z}});
+        return false;
     }
 };
 }

@@ -162,6 +162,8 @@ bool Matches(const CityItem& item)
         return true;
     if (item.name.find(sQuery) != std::string::npos || std::string_view(kLayers[item.layer]).find(sQuery) != std::string::npos)
         return true;
+    if (item.name.find("WANG CARS") == 0 && std::string_view("WONG CARS").find(sQuery) != std::string_view::npos)
+        return true;
     if (item.car >= 0 && sQuery == "CAR")
         return true;
     if (item.object == 202)
@@ -798,6 +800,23 @@ void DrawCityMarkers()
                 }
             }
             sHits.push_back({x, y, size * .65f, item});
+        }
+    }
+    // Wang Cars bays are one block apart. Spread the visible cars at
+    // low zoom, moving only their symbols and click areas, not GPS pins.
+    if (v.mPixelsPerBlock < size)
+    {
+        std::vector<Hit*> bays;
+        for (Hit& hit : sHits)
+            if (hit.item.wangReward)
+                bays.push_back(&hit);
+        if (bays.size() > 1)
+        {
+            const float width = size * (bays.size() - 1);
+            const float centre = (bays.front()->x + bays.back()->x) / 2;
+            const float left = fmaxf(v.mHole[0] + size / 2, fminf(centre - width / 2, v.mHole[2] - size / 2 - width));
+            for (size_t i = 0; i < bays.size(); ++i)
+                bays[i]->x = left + i * size;
         }
     }
     for (const Hit& h : sHits)

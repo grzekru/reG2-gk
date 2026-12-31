@@ -54,6 +54,42 @@ int main()
         assert(length(0, 0, 1, 2, 0, -1, true) == 5);
         assert(length(0, 0, 1, 2, 0, -1) == (wall ? 4u : 3u));
     }
+    // Metro tracks are solid, not a walkable surface or an empty gap.
+    // Keep the street below and the footbridge above at the same XY.
+    for (bool car : {false, true})
+    {
+        map.Reset();
+        for (int x : {0, 1, 2})
+        {
+            map.Add(x, 0, 0);
+            map.Add(x, 0, 5, false);
+            if (x != 1)
+                map.Add(x, 0, 3, false);
+        }
+        map.BlockTrack(1, 0, 3, 0);
+        map.SetGate(1, 0, 3, 1, false);
+        map.SetGate(1, 0, 3, 1, true);
+        length(0, 0, 4, 2, 0, 4, car);
+        assert(map.IsPartial());
+        assert(length(0, 0, 1, 2, 0, 1, car) == 3 && !map.IsPartial());
+        assert(length(0, 0, 6, 2, 0, 6, car) == 3 && !map.IsPartial());
+
+        // Both platforms remain accessible via the end of the tracks.
+        map.Reset();
+        for (int y = 0; y <= 4; ++y)
+        {
+            map.Add(0, y, 1);
+            map.Add(2, y, 1);
+            if (y < 4)
+                map.BlockTrack(1, y, 1, 0);
+        }
+        map.Add(1, 4, 1);
+        const auto& route = map.Route(.5f, .5f, 2, 2.5f, .5f, 2, car, 100);
+        assert(!map.IsPartial());
+        for (int id : route)
+            assert(map.At(id).x != 1 || map.At(id).y == 4);
+    }
+
     // Both endpoints are on pavement. Use the parallel road even for a
     // short drive (15 vs 48), and leave it only at the destination.
     map.Reset();
@@ -343,6 +379,38 @@ int main()
         }
     }
 
+    // Three blocks straight off a ledge beat five via the parallel slope.
+    // The drop itself adds no cost, but a blocked landing forces the detour.
+    for (bool blocked : {false, true})
+    {
+        map.Reset();
+        for (int y : {0, 1})
+        {
+            map.Add(0, y, 1);
+            map.Add(2, y, 0);
+            map.Add(3, y, 0);
+        }
+        map.Add(1, 0, 0, true, blocked ? 1 : 0);
+        map.Add(1, 1, 1, true, 0, 0, .5f, -1.f);
+        const auto& route = map.Route(.5f, .5f, 2, 3.5f, .5f, 1, true);
+        assert(!map.IsPartial() && route.size() == (blocked ? 6 : 4));
+        assert(map.At(route[1]).y == int(blocked));
+    }
+
+    // The shorter two-jump drive wins even if a single jump is possible.
+    // This also applies when a pedestrian must first find a car.
+    for (bool car : {true, false})
+    {
+        map.Reset();
+        for (int x : {0, 4, 8})
+            map.Add(x, 0, 0);
+        map.Add(0, 1, 0);
+        map.AddRun({{0, 0, 1}, {0, 1, 1}, {8, 0, 1}});
+        map.AddRun({{0, 0, 1}, {4, 0, 1}, {8, 0, 1}});
+        length(0, 0, 1, 8, 0, 1, car);
+        assert(!map.IsPartial() && map.CarJumpsLeft() == 2);
+    }
+
     // Cars can roll off every level, including the top of the map.
     // A blocked landing must not expose a road hidden underneath.
     for (int depth = 3; depth <= 7; ++depth)
@@ -444,19 +512,21 @@ int main()
     assert(length(0, 0, 3, 2, 0, 3, true) == 163);
 
     // Residential token 8. The long detour ends in a pedestrian gap.
-    // The short approach clears the barrier below the bridge. If the
-    // detour is actually driveable, keep it even when the ramp is faster.
+    // The short approach clears the barrier below the bridge and
+    // beats the long detour even when the street is continuous.
+    // Even the shorter detour loses once the flat jump surcharge is removed.
+    for (int crossing : {14, 58})
     for (bool gap : {true, false})
     {
         map.Reset();
-        for (int x = 14; x <= 64; ++x)
+        for (int x = crossing; x <= 64; ++x)
         {
             map.Add(x, 51, 1);
             if (!gap || x != 60)
                 map.Add(x, 61, 1);
         }
         for (int y = 52; y < 61; ++y)
-            map.Add(14, y, 1);
+            map.Add(crossing, y, 1);
         map.Add(64, 52, 1, false);
         map.Add(64, 53, 2, false, 3, 0, .25f, 0, .5f);
         map.Add(64, 54, 2, false, 3, 0, .75f, 0, .5f);
@@ -464,12 +534,22 @@ int main()
             map.Add(64, y, 4);
         PortMinimap::LoadCityFlights(map, "data\\ste.scr");
         const auto& route = map.Route(63.5f, 51.5f, 2, 64.5f, 61.5f, 2, true, 100);
-        assert(!map.IsPartial() && map.NeedsCarJump() == gap);
-        assert(map.ShortRunAhead() == gap);
-        assert(route.size() == (gap ? 6 : 110));
+        assert(!map.IsPartial() && map.NeedsCarJump());
+        assert(map.ShortRunAhead());
+        assert(route.size() == 6);
         assert(map.At(route.back()).height == 2);
-        assert(length(63, 51, 2, 64, 61, 2) > 100 && !map.NeedsCarJump());
+        assert(length(63, 51, 2, 64, 61, 2) >= (crossing == 14 ? 100 : 20) && !map.NeedsCarJump());
     }
+
+    // A diagonal jump has fewer recorded points than the road but
+    // travels farther. Count the flight itself when comparing routes.
+    map.Reset();
+    for (int x = 0; x <= 10; ++x)
+        map.Add(x, 0, 0);
+    map.Add(0, 1, 0);
+    map.AddRun({{0, 0, 1}, {0, 1, 1}, {10, 0, 1}});
+    assert(length(0, 0, 1, 10, 0, 1, true) == 11);
+    assert(!map.NeedsCarJump());
 
     // Mobile RV Park token 9. Prefer a single diagonal drive off the
     // bridge, then walk along the west roof and off its high edge.
@@ -547,6 +627,52 @@ int main()
     assert(map.At(drive[3]).y == 57 && map.At(drive[3]).height == 4);
     assert(map.Route(137.5f, 59.5f, 5, 138.5f, 54.5f, 4, false, 100).size() == 5);
     assert(map.Route(137.5f, 59.5f, 5, 138.5f, 54.5f, 4, true, 100).size() == 7);
+
+    // Residential, eastern rooftops. The ramp beyond the first landing
+    // rises back to takeoff height. It must not hide a clear lower deck.
+    for (bool blocked : {false, true})
+    {
+        map.Reset();
+        for (int y = 36; y <= 52; ++y)
+            map.Add(246, y, 2, false);
+        for (int y = 53; y <= 56; ++y)
+            map.Add(246, y, y < 55 ? 3 : 4, false, 1, 0, y % 2 ? .25f : .75f, 0, .5f);
+        for (int y = 61; y <= 64; ++y)
+            map.Add(246, y, 3, false);
+        if (blocked)
+            map.SetFaces(246, 63, 3, 0, true);
+        for (int y : {65, 66, 68, 69, 73, 74})
+        {
+            const bool downhill = y == 68 || y == 69;
+            map.Add(246, y, 4, false, 0, 0, y % 2 ? .25f : .75f, 0, downhill ? -.5f : .5f);
+        }
+        map.Add(246, 67, 4, false);
+        for (int y = 70; y <= 72; ++y)
+            map.Add(246, y, 3, false);
+        for (int y = 79; y <= 90; ++y)
+            map.Add(246, y, 2, false);
+        PortMinimap::LoadCityFlights(map, "data\\ste.scr");
+        map.Route(246.5f, 55.94f, 4.47f, 246.5f, 64.5f, 4, true);
+        assert(map.IsPartial() == blocked);
+        assert(map.CarJumpsLeft() == (blocked ? 0 : 1));
+        map.Route(246.5f, 55.94f, 4.47f, 246.5f, 88.5f, 3, true);
+        assert(map.IsPartial() == blocked);
+        assert(map.CarJumpsLeft() == (blocked ? 0 : 2));
+    }
+
+    // Industrial. Both lanes have room for a short run-up only.
+    for (int x : {34, 35})
+    {
+        map.Reset();
+        map.Add(x, 46, 2, false);
+        map.Add(x, 45, 3, false, 0, 0, .25f, 0, -.5f);
+        map.Add(x, 44, 3, false, 0, 0, .75f, 0, -.5f);
+        for (int y = 36; y <= 40; ++y)
+            map.Add(x, y, 2, false);
+        PortMinimap::LoadCityFlights(map, "data\\bil.scr");
+        length(x, 46, 3, x, 37, 3, true);
+        assert(!map.IsPartial() && map.CarJumpsLeft() == 1);
+    }
 
     // Residential token 17. Enter from the side near the ramp, then
     // drive back to the start of the approach. The deck is a level lower.

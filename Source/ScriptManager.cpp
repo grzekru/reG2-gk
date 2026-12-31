@@ -23,6 +23,7 @@
 #if defined(GTA2_PORT)
 // Port: the saves, written whole and checked, and none while a replay plays.
 #include "../port/src/saves.hpp"
+#include "../port/src/wang_cars.hpp"
 #include "../port/src/cd_scripts.hpp"
 #include "../port/src/script_versions.hpp"
 #include "../port/src/retry.hpp"
@@ -775,6 +776,9 @@ void ScriptManager::ExecuteScriptThreads()
             }
         }
         miss2_0x11C_Pool->mPool.UpdatePoolNoDeallocate();
+#if defined(GTA2_PORT)
+        PortWangCars::UpdateShowroom();
+#endif
     }
     gCarManager_6C->mModelCheckDestroyed = false;
 }

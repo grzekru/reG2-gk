@@ -9,6 +9,7 @@
 #include <string>
 
 class Gang;
+class Ped;
 class Sprite;
 class Hud_ArrowTargets;
 
@@ -116,7 +117,7 @@ extern std::vector<District> sDistricts;
 
 // The waypoint set on the MAP, cleared as the player reaches it and with the level.
 extern int sTokenNoticeTicks, sWangNoticeTicks, sFrenzyNoticeTicks;
-void UpdateRoadGates();
+bool UpdateGPS(const Sprite& player, f32 x, f32 y, f32 z);
 extern bool sWaypoint;
 extern f32 sWaypointX, sWaypointY, sWaypointZ;
 // A waypoint at (x, y), or none if one was within radius blocks of it.
@@ -131,12 +132,14 @@ struct CityItem
     int object = -1;
     int car = -1;
     Slot icon = kNumSlots;
+    bool wangReward = false;
 };
 std::vector<CityItem> CityItems();
 void DrawItemSprite(const CityItem& item, float x, float y, float size);
 bool CityTarget(bool phone, float x, float y, float wx, float wy, float wz);
 
-// The local player's sprite (its car's in one), NULL without one.
+// The remote driver during RC control, otherwise the local player.
+const Ped* NavigationPed();
 const Sprite* PlayerSprite();
 // The player's sprite once the level's map is built (Reset); NULL before, or without a player.
 const Sprite* ReadySprite();

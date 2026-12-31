@@ -4,7 +4,7 @@
 
 namespace PortMinimap
 {
-// Additional approaches measured with an accelerating GT24640 in the
+// Additional approaches measured with accelerating cars in the
 // stock cities. Each link is available to any destination beyond it.
 // Start x/y/z, last supporting tile along the run, landing tile and height.
 // For a pickup crossed in flight the last point is the intercept instead.
@@ -37,6 +37,10 @@ inline void LoadCityFlights(RoadMap& map, const char* script)
         map.AddFlight(137, 61, 5, 54, 43, 4, true);
         map.AddFlight(173, 184, 4, 192, 202, 5, true);
         map.AddFlight(173, 146, 4, 132, 121, 6, true);
+        // The eastern rooftop has a hump and a second launch. A ZCX5
+        // lands near Y=85 from rest or Y=88 carrying speed from Y=56.
+        for (int x : {246, 247})
+            map.AddFlight(x, 64, 4, 74, 88, 3, true);
     }
     else if (!std::strcmp(script, "data\\bil.scr"))
     {
@@ -50,6 +54,10 @@ inline void LoadCityFlights(RoadMap& map, const char* script)
         run.insert(run.end(), {{178, 49, 4.25f}, {178, 48, 4.25f}, {179, 47, 4.75f},
                                {179, 46, 4.75f}, {180, 45, 4.75f}, {181, 42, 4}});
         map.AddRun(run);
+        // Short northbound run across the gap. Release the throttle
+        // on takeoff to stop before the far wall (tested with a ZCX5).
+        for (int x : {34, 35})
+            map.AddFlight(x, 46, 3, 44, 37, 3, true, false, true);
         map.AddFlight(125, 3, 2, 115, 104, 3);
         map.AddFlight(99, 3, 2, 91, 81, 2);
         map.AddFlight(181, 5, 2, 173, 165, 2);

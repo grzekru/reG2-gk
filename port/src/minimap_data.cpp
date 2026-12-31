@@ -10,6 +10,7 @@
 #include "autosave.hpp"
 #include "Car.hpp"
 #include "Cranes.hpp"
+#include "DoorPool.hpp"
 #include "Game.hpp"
 #include "GameSession.hpp"
 #include "Gang.hpp"
@@ -345,8 +346,18 @@ void AddRoads(s32 x, s32 y)
         };
         // A fence can occupy an otherwise empty tile along a jump.
         const auto tile = pBlock->mLid & block_face::tile_idx_mask;
-        const bool water = gGtx_0x106C->IsRemappedWaterTile(tile);
-        sRoads.SetFaces(x, y, z, wallMask(*pBlock), water || gGtx_0x106C->IsElectrifiedFloorType(tile));
+        // The graph is built before water animation remaps the lids.
+        // Use the style flag so the first frame cannot become a permanent path.
+        const bool water = gGtx_0x106C->IsWaterTile(tile);
+        // Match Map_0x370::FindRailwayAtCoord on this level only. Some
+        // tracks have ordinary lids, and some live rails have no arrows.
+        const bool railway = GET_BLOCK_TYPE(pBlock->mSlopeType) == FIELD && (pBlock->mArrows & block_arrow::green_mask);
+        if (railway || gGtx_0x106C->IsElectrifiedFloorType(tile))
+        {
+            sRoads.BlockTrack(x, y, z, wallMask(*pBlock));
+            continue;
+        }
+        sRoads.SetFaces(x, y, z, wallMask(*pBlock), water);
         if (IS_AIR_TYPE(pBlock->mSlopeType) || water)
             continue;
         const bool ramp = IS_GRADIENT_SLOPE(pBlock->mSlopeType);
@@ -798,7 +809,7 @@ static int sFrenzy = -1;
 static int sLastPassed;
 int sFrenzyNoticeTicks;
 static int sHuntTarget = -1;
-static TokenGPS sHuntGPS;
+static TokenGPS sGPS;
 static int sLastCollected;
 int sTokenNoticeTicks;
 
@@ -902,7 +913,7 @@ void ToggleWaypoint(f32 x, f32 y, f32 radius, f32 z)
 {
     sTrackingFrenzies = false;
     sHunt = Hunt::None;
-    sHuntGPS.Cancel();
+    sGPS.Cancel();
     sHuntTarget = -1;
     const bool sameLevel = z < 0 || z == sWaypointZ;
     sWaypointZ = z;
@@ -1007,11 +1018,30 @@ void LandBounds(f32* pRect)
     memcpy(pRect, sLand, sizeof(sLand));
 }
 
+const Ped* NavigationPed()
+{
+    const Player* player = gGame_0x40 ? gGame_0x40->mLocalPlayer : nullptr;
+    if (!player)
+        return nullptr;
+    // The alternate camera also shows a stand-in after death or arrest.
+    // Only follow an actual remote driver with a live vehicle.
+    const Ped* controlled = player->GetCameraModePed();
+    if (controlled && controlled != player->mPlayerPed && !player->mWastedOrBusted &&
+        player->IsRemoteControlActive() && controlled->get_car() && controlled->get_car()->mCarSprite)
+        return controlled;
+    return player->mPlayerPed;
+}
+
 const Sprite* PlayerSprite()
 {
-    const Player* pPlayer = gGame_0x40 ? gGame_0x40->mLocalPlayer : NULL;
-    Ped* pPed = pPlayer ? pPlayer->mPlayerPed : NULL;
-    return pPed ? pPed->GetSprite() : NULL;
+    const Ped* ped = NavigationPed();
+    return ped && (ped->get_car() || ped->mGameObject) ? ped->GetSprite() : nullptr;
+}
+
+static TokenGPS::Origin GPSOrigin(const Sprite& sprite)
+{
+    const Ped* ped = NavigationPed();
+    return {ToF(sprite.mXy.x), ToF(sprite.mXy.y), ToF(sprite.mZpos), ped->get_car() != nullptr, ped->get_health()};
 }
 
 const Sprite* ReadySprite()
@@ -1034,6 +1064,15 @@ static const Sprite* WangSprite(int slot)
                ? car->mCarSprite : nullptr;
 }
 
+static void UpdateRoadGates()
+{
+    if (gDoor_4D4)
+        for (const Door& door : gDoor_4D4->mDoors)
+            for (const DoorData* part : {door.mPrimaryDoorData, door.mSecondaryDoorData})
+                if (part)
+                    sGPS.SetGate(sRoads, part->mX, part->mY, part->mZ, part->mFace, part->mState == door_state::open_2);
+}
+
 static void UpdateHunt(const Sprite& player)
 {
     const bool cars = sHunt == Hunt::WangCars;
@@ -1043,7 +1082,7 @@ static void UpdateHunt(const Sprite& player)
     if (!total || (!cars && !gObject_2C_Pool) || !gScriptManager || gScriptManager->IsOnMission() ||
         gScriptManager->IsKillFrenzyActive() || finished)
     {
-        sHuntGPS.Cancel();
+        sGPS.CancelHunt();
         sWaypoint = false;
         sHuntTarget = -1;
         if (finished)
@@ -1051,9 +1090,7 @@ static void UpdateHunt(const Sprite& player)
         return;
     }
     UpdateRoadGates();
-    auto* ped = gGame_0x40->mLocalPlayer->mPlayerPed;
-    const TokenGPS::Origin from{ToF(player.mXy.x), ToF(player.mXy.y), ToF(player.mZpos),
-                                ped->mCar != nullptr, ped->get_health()};
+    const auto from = GPSOrigin(player);
     const auto available = [&](int id, float x, float y, float z) {
         if (id < 0 || id >= total)
             return false;
@@ -1065,24 +1102,24 @@ static void UpdateHunt(const Sprite& player)
         }
         return gObject_5C->mUncollectedTokens[id] != 0;
     };
-    TokenGPS::Result result;
-    if (sHuntGPS.Poll(sRoads, result) &&
-        available(result.token.id, result.token.x, result.token.y, result.token.z) &&
-        result.route.Advance(from.x, from.y, from.z, from.car, from.health))
+    auto* result = sGPS.Poll(sRoads);
+    if (result &&
+        available(result->token.id, result->token.x, result->token.y, result->token.z) &&
+        result->route.Advance(from.x, from.y, from.z, from.car, from.health))
     {
         // Publish the arrow and its complete route together between frames.
-        sRoads.TakeRoute(result.route);
-        sHuntTarget = result.token.id;
-        sWaypointX = result.token.x;
-        sWaypointY = result.token.y;
-        sWaypointZ = result.token.z;
+        sRoads.TakeRoute(result->route);
+        sHuntTarget = result->token.id;
+        sWaypointX = result->token.x;
+        sWaypointY = result->token.y;
+        sWaypointZ = result->token.z;
         sWaypoint = true;
         return;
     }
     if (available(sHuntTarget, sWaypointX, sWaypointY, sWaypointZ) &&
         sRoads.Advance(from.x, from.y, from.z, from.car, from.health))
         return;
-    if (sHuntGPS.Busy())
+    if (sGPS.Busy())
         return;
 
     std::vector<TokenGPS::Token> tokens;
@@ -1114,7 +1151,7 @@ static void UpdateHunt(const Sprite& player)
     }
     if (!tokens.empty())
     {
-        sHuntGPS.Start(sRoads, from, std::move(tokens));
+        sGPS.Start(sRoads, from, std::move(tokens));
         return;
     }
     // WIL_TRA creates token 49 at the end of training. A skipped tutorial
@@ -1279,6 +1316,21 @@ std::vector<CityItem> CityItems()
                 pickup(obj.mModel <= 108 ? obj.mModel + 136 : obj.mModel, x, y, z);
         }
     }
+    // CREATE_CAR rewards are not parked-car declarations. Their locations
+    // remain useful while the bay is empty or the car is elsewhere.
+    if (wangCount && WangCarsFound() == wangCount)
+    {
+        for (int bay = 0; bay < wangCount; ++bay)
+        {
+            const auto* car = PortWangCars::RewardSpawn(bay);
+            if (!car || car->mCarId < 0)
+                continue;
+            const auto& pos = car->mPos;
+            const auto name = "WANG CARS #" + std::to_string(bay + 1) + " - " + CarLabel(car->mCarId);
+            items.push_back({Cars, ToF(pos.x), ToF(pos.y), ToF(pos.z), name, -1,
+                             car->mCarId, VehicleSlot(car->mCarId), true});
+        }
+    }
     return items;
 }
 
@@ -1335,6 +1387,16 @@ static void UpdateFrenzies(const Sprite& player)
     sTrackingFrenzies = sWaypoint || pending;
 }
 
+bool UpdateGPS(const Sprite& player, f32 x, f32 y, f32 z)
+{
+    // A hunt can still be choosing its first waypoint. Do not consume
+    // its pending result when another HUD arrow is visible.
+    if (sHunt != Hunt::None && gScriptManager && !gScriptManager->IsOnMission() && !gScriptManager->IsKillFrenzyActive())
+        return false;
+    UpdateRoadGates();
+    return sGPS.Update(sRoads, GPSOrigin(player), x, y, z);
+}
+
 void Step()
 {
     const Sprite* pSprite = ReadySprite();
@@ -1372,11 +1434,12 @@ void Step()
         UpdateHunt(*pSprite);
     else if (sWaypoint && fabsf(toWaypointX) < kWaypointReached && fabsf(toWaypointY) < kWaypointReached)
     {
-        const bool car = gGame_0x40->mLocalPlayer->mPlayerPed->mCar != nullptr;
         const float z = ToF(pSprite->mZpos);
-        const auto& route = sRoads.Route(ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), z, sWaypointX, sWaypointY, sWaypointZ, car,
-                                          gGame_0x40->mLocalPlayer->mPlayerPed->get_health());
-        if (sWaypointZ >= 0 ? fabsf(sWaypointZ - z) < .75f : route.empty() || fabsf(sRoads.At(route.back()).height - z) < .75f)
+        // Unknown-height pins must wait for the matching route. An empty
+        // or previous route says nothing about the destination floor.
+        if (sWaypointZ >= 0 ? fabsf(sWaypointZ - z) < .75f :
+            UpdateGPS(*pSprite, sWaypointX, sWaypointY, sWaypointZ) && !sRoads.Path().empty() &&
+            fabsf(sRoads.At(sRoads.Path().back()).height - z) < .75f)
             sWaypoint = false;
     }
     if (--sPinCountdown <= 0)
@@ -1467,7 +1530,7 @@ static bool ToggleHunt(Hunt hunt, int found, int total)
         return false;
     sTrackingFrenzies = false;
     sHunt = sHunt == hunt ? Hunt::None : hunt;
-    sHuntGPS.Cancel();
+    sGPS.Cancel();
     sHuntTarget = -1;
     if (sHunt == Hunt::None)
     {
@@ -1540,7 +1603,7 @@ bool ToggleFrenzies()
     if (!sTrackingFrenzies && !FrenzyAvailable())
         return false;
     sHunt = Hunt::None;
-    sHuntGPS.Cancel();
+    sGPS.Cancel();
     sHuntTarget = -1;
     sTrackingFrenzies = !sTrackingFrenzies;
     sFrenzy = -1;
@@ -1565,7 +1628,7 @@ void Reset()
     sTrackingFrenzies = false;
     sFrenzy = -1;
     sHunt = Hunt::None;
-    sHuntGPS.Cancel();
+    sGPS.Cancel();
     sHuntTarget = -1;
     sWaypointZ = -1;
     sPinCountdown = 0;
@@ -1582,6 +1645,7 @@ void Reset()
     if (!IsNetworkGame() && gGtx_0x106C && gMap_0x370 && gMap_0x370->mpDmap && gMap_0x370->mpDmap->mBlock && Load())
     {
         BuildMap();
+        sGPS.Prepare(sRoads);
         ReadyScreen();
         // Its texture uploaded while the level loads rather than on the first frame that shows it.
         DrawPicture(kScreenSlot, 0, NULL, NULL, 0);

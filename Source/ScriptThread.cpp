@@ -1562,31 +1562,74 @@ void ScriptThread::RegisterBasicKf(u16* pKfValue)
 }
 
 #if defined(GTA2_PORT)
-// The eighth pickup creates the showroom only once. Reuse its car and
-// weapon declarations on load, without repeating the warp, score or bonus.
-static void RestoreWangShowroom(ScriptThread& thread)
+namespace PortWangCars
 {
-    using namespace PortWangCars;
+static int checkDelay = -1;
+static int rewardIds[Count];
+static bool unlocked;
 
-    constexpr int firstSpawn = 765, firstWeapon = firstSpawn + Count;
+// The bays are one tile apart. A wreck or an unrelated car can block a bay.
+static bool InBay(const Sprite& sprite, const Fix16_Vec& pos)
+{
+    return Fix16::Abs(sprite.mXy.x - pos.x) < Fix16(0.9f) &&
+           Fix16::Abs(sprite.mXy.y - pos.y) < Fix16(1.25f) &&
+           Fix16::Abs(sprite.mZpos - pos.z) < Fix16(0.9f);
+}
+
+static bool Occupied(const Fix16_Vec& pos)
+{
+    for (Car* car = gCar_BC_Pool->GetFirstCar_420E50(); car; car = car->mpNext)
+        if (car->mCarSprite && InBay(*car->mCarSprite, pos))
+            return true;
+    return false;
+}
+
+// Reuse the script's models, paint and weapons without repeating the bonus.
+static void FillShowroom(ScriptThread& thread, bool loading)
+{
+    constexpr int firstWeapon = FirstSpawn + Count;
     SCR_CAR_DATA_DEC* spawns[Count];
     SCR_POINTER* slots[Count];
     for (int i = 0; i < Count; ++i)
     {
-        spawns[i] = static_cast<SCR_CAR_DATA_DEC*>(gScriptManager->GetBasePointer(firstSpawn + i));
+        spawns[i] = RewardSpawn(i);
         slots[i] = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(FirstReward + i));
-        if (!spawns[i] || spawns[i]->mType != SCRCMD_CREATE_CAR_3D || spawns[i]->mCarIdx != FirstReward + i ||
-            !slots[i] || slots[i]->mType != SCRCMD_CAR_DEC)
+        if (!spawns[i] || !slots[i] || slots[i]->mType != SCRCMD_CAR_DEC)
             return;
     }
 
     bool created[Count] = {};
     for (int i = 0; i < Count; ++i)
     {
-        if (slots[i]->mCar)
+        const auto& pos = spawns[i]->mPos;
+        if (!loading)
+        {
+            if (gGame_0x40->IsPointOnScreen(pos.x, pos.y))
+                continue;
+            // A pool address can be reused after a car is destroyed.
+            Car* old = slots[i]->mCar;
+            if (old && old->mCarId == rewardIds[i] && old->mCarSprite)
+            {
+                if (!old->IsMaxDamage() && InBay(*old->mCarSprite, pos))
+                    continue;
+                // Let the game recycle abandoned rewards, keeping driven cars intact.
+                if (old->mCarKind == car_kind::mission_car_8 && old->mCarId != gStoredCarId)
+                {
+                    old->ReassignAllocatedCarType(car_kind::recycled_1);
+                    if (old->mPedType == ped_type::script_created_5)
+                        old->SetDriverPedType(ped_type::dummy_3);
+                }
+            }
+            slots[i]->mCar = NULL;
+            if (Occupied(pos))
+                continue;
+        }
+        else if (slots[i]->mCar)
             continue;
         thread.SCRCMD_CAR_DECSET(spawns[i], slots[i]);
         created[i] = slots[i]->mCar != NULL;
+        if (created[i])
+            rewardIds[i] = slots[i]->mCar->mCarId;
     }
     for (int i = 0; i < 6; ++i)
     {
@@ -1598,6 +1641,36 @@ static void RestoreWangShowroom(ScriptThread& thread)
             gWeapon_8->add_car_weapon(cmd->mSigned2, 50, slots[slot]->mCar);
     }
 }
+
+void UpdateShowroom()
+{
+    if (checkDelay < 0)
+        return;
+    if (checkDelay > 0)
+    {
+        --checkDelay;
+        return;
+    }
+    checkDelay = 24; // once per second at 25 simulation ticks per second
+    // Each pickup has its own copy of the reward sequence. The last flag
+    // is set after the vehicles are created, regardless of pickup order.
+    if (!unlocked)
+    {
+        if (CollectedMask() != (1u << Count) - 1)
+            return;
+        for (int i = 0; i < Count; ++i)
+        {
+            auto* slot = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(FirstReward + i));
+            if (!slot || slot->mType != SCRCMD_CAR_DEC)
+                return;
+            rewardIds[i] = slot->mCar ? slot->mCar->mCarId : -1;
+        }
+        unlocked = true;
+    }
+    if (auto* thread = miss2_0x11C_Pool->mPool.mpPrev)
+        FillShowroom(*thread, false);
+}
+}
 #endif
 
 MATCH_FUNC(0x5061c0)
@@ -1605,6 +1678,8 @@ void ScriptThread::ExecOpCode()
 {
 #if defined(GTA2_PORT)
     PortPool::Essential essential; // the scripts' creations may use the pools' reserves
+    PortWangCars::unlocked = false;
+    PortWangCars::checkDelay = PortWangCars::Supported() ? 0 : -1;
     const unsigned wangCars = gScriptManager->IsLoadedFromSave() ? PortWangCars::CollectedMask() : 0;
 #endif
     for (u16 i = 1; i < 6000u; ++i)
@@ -1792,7 +1867,11 @@ void ScriptThread::ExecOpCode()
     }
 #if defined(GTA2_PORT)
     if (wangCars == (1u << PortWangCars::Count) - 1)
-        RestoreWangShowroom(*this);
+    {
+        PortWangCars::FillShowroom(*this, true);
+        PortWangCars::unlocked = true;
+        PortWangCars::checkDelay = 25;
+    }
 #endif
     gScriptManager->RestoreAnsweredPhones();
     ScriptThread::DisableBasicKfsFromSave();
@@ -7072,6 +7151,20 @@ void ScriptThread::PreExecOpCode()
             ScriptThread::Next(gBasePtr);
             return;
         }
+        // Downtown clears active dialogue immediately before its pink exit marker reminder.
+        // Skip both commands individually so the following LEVEL_END_ARROW2 still runs.
+        if ((pCmd->mType == SCRCMD_CLEAR_BRIEFS || pCmd->mType == SCRCMD_DISPLAY_BRIEF_NOW) &&
+            !bStartNetworkGame && !strcmp(gGameSession.GetScriptName(), "data\\wil.scr"))
+        {
+            const SCR_CMD_HEADER* brief = pCmd->mType == SCRCMD_CLEAR_BRIEFS
+                                              ? gScriptManager->GetBasePointer(pCmd->mCmdNext)
+                                              : pCmd;
+            if (brief && brief->mType == SCRCMD_DISPLAY_BRIEF_NOW && static_cast<const SCR_TWO_PARAMS*>(brief)->mUnsigned1 == 1989)
+            {
+                ScriptThread::Next(pCmd);
+                return;
+            }
+        }
 #endif
         switch (pCmd->mType)
         {
@@ -7151,20 +7244,6 @@ void ScriptThread::PreExecOpCode()
             case SCRCMD_MAKE_CAR_DUMMY:
                 Handle_MAKE_CAR_DUMMY();
                 break;
-        // Downtown clears active dialogue immediately before its pink exit marker reminder.
-        // Skip both commands individually so the following LEVEL_END_ARROW2 still runs.
-        if ((pCmd->mType == SCRCMD_CLEAR_BRIEFS || pCmd->mType == SCRCMD_DISPLAY_BRIEF_NOW) &&
-            !bStartNetworkGame && !strcmp(gGameSession.GetScriptName(), "data\\wil.scr"))
-        {
-            const SCR_CMD_HEADER* brief = pCmd->mType == SCRCMD_CLEAR_BRIEFS
-                                              ? gScriptManager->GetBasePointer(pCmd->mCmdNext)
-                                              : pCmd;
-            if (brief && brief->mType == SCRCMD_DISPLAY_BRIEF_NOW && static_cast<const SCR_TWO_PARAMS*>(brief)->mUnsigned1 == 1989)
-            {
-                ScriptThread::Next(pCmd);
-                return;
-            }
-        }
             case SCRCMD_CREATE_CHAR_2D:
             case SCRCMD_CREATE_CHAR_3D:
                 SCRCMD_CREATE_CHAR();

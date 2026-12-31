@@ -9,7 +9,19 @@ namespace PortWangCars
 {
 // Both stock versions of ste.scr pair each hidden car with a saved flag.
 // The cars unlocked at the dealership use a separate set of script slots.
-constexpr int FirstCar = 166, FirstFlag = 348, FirstReward = 532, Count = 8;
+constexpr int FirstCar = 166, FirstFlag = 348, FirstReward = 532, FirstSpawn = 765, Count = 8;
+
+void UpdateShowroom();
+
+// Use the original bay even while the player is driving its reward.
+inline SCR_CAR_DATA_DEC* RewardSpawn(int bay)
+{
+    auto* cmd = gScriptManager->GetBasePointer(FirstSpawn + bay);
+    if (!cmd || cmd->mType != SCRCMD_CREATE_CAR_3D)
+        return nullptr;
+    auto* spawn = static_cast<SCR_CAR_DATA_DEC*>(cmd);
+    return spawn->mCarIdx == FirstReward + bay ? spawn : nullptr;
+}
 
 inline const SCR_POINTER* Flag(int slot)
 {

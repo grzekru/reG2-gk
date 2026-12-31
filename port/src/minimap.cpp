@@ -12,7 +12,6 @@
 #include "mission_hints.hpp"
 #include <cstdio>
 #include "Draw.hpp"
-#include "DoorPool.hpp"
 #include "Frontend.hpp"
 #include "Game.hpp"
 #include "Gang.hpp"
@@ -567,15 +566,6 @@ static void DrawTargets(const View& v, f32 playerZ, bool city, std::vector<Spot>
 
 extern RoadMap sRoads;
 
-void UpdateRoadGates()
-{
-    if (gDoor_4D4)
-        for (const Door& door : gDoor_4D4->mDoors)
-            for (const DoorData* part : {door.mPrimaryDoorData, door.mSecondaryDoorData})
-                if (part)
-                    sRoads.SetGate(part->mX, part->mY, part->mZ, part->mFace, part->mState == door_state::open_2);
-}
-
 static const std::vector<int>* CurrentRoute()
 {
     const Sprite* player = PlayerSprite();
@@ -601,12 +591,9 @@ static const std::vector<int>* CurrentRoute()
         tz = ToF(target->mAimZ);
     }
 
-    const bool car = gGame_0x40->mLocalPlayer->mPlayerPed->mCar != nullptr;
-    if (sWaypoint && (TrackingTokens() || TrackingWangCars()))
-        return &sRoads.Path();
-    UpdateRoadGates();
-    return &sRoads.Route(ToF(player->mXy.x), ToF(player->mXy.y), ToF(player->mZpos), tx, ty, tz, car,
-                         gGame_0x40->mLocalPlayer->mPlayerPed->get_health());
+    if (!sWaypoint || (!TrackingTokens() && !TrackingWangCars()))
+        UpdateGPS(*player, tx, ty, tz);
+    return &sRoads.Path();
 }
 
 // Keep the bottom-right HUD above any dialogue, including multi-line briefings.
@@ -786,7 +773,7 @@ static bool DrawRouteInfo(const Sprite& player)
     {
         if (sRoads.IsPartial())
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: PARTIAL ROUTE");
-        else if (!gGame_0x40->mLocalPlayer->mPlayerPed->mCar)
+        else if (!NavigationPed()->get_car())
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: GET A FAST CAR");
         else if (sRoads.CarJumpsLeft() > 1)
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: %d CAR JUMPS AHEAD", sRoads.CarJumpsLeft());
