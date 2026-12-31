@@ -68,6 +68,7 @@ enum Id
     kLocationNames,
     kCarNames,
     kMissionHints,
+    kDubbingVolume,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -152,6 +153,8 @@ bool GpsDistance();
 bool LocationNames();
 bool CarNames();
 bool MissionHints();
+// Independent of the SFX and radio levels, in mixer units (0..127).
+s32 DubbingVolume();
 // MINIMAP ONLY: with MINIMAP, the game's arrows round the player hidden, phones and targets on the minimap alone.
 bool MinimapOnly();
 // MINIMAP STYLE: the minimap's skin, an index of PortMinimap's kSkins (0 the police scanner, 1 the round radar).

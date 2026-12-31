@@ -57,6 +57,7 @@
 #include "ped_graphic_type.hpp"
 #if defined(GTA2_PORT)
 // Port: RETRY JOBS, the autosave at the area's end and the autosave's spawn.
+#include "winmain.hpp"
 #include "../port/src/autosave.hpp"
 #include "../port/src/wang_cars.hpp"
 #include "../port/src/retry.hpp"
@@ -7150,6 +7151,20 @@ void ScriptThread::PreExecOpCode()
             case SCRCMD_MAKE_CAR_DUMMY:
                 Handle_MAKE_CAR_DUMMY();
                 break;
+        // Downtown clears active dialogue immediately before its pink exit marker reminder.
+        // Skip both commands individually so the following LEVEL_END_ARROW2 still runs.
+        if ((pCmd->mType == SCRCMD_CLEAR_BRIEFS || pCmd->mType == SCRCMD_DISPLAY_BRIEF_NOW) &&
+            !bStartNetworkGame && !strcmp(gGameSession.GetScriptName(), "data\\wil.scr"))
+        {
+            const SCR_CMD_HEADER* brief = pCmd->mType == SCRCMD_CLEAR_BRIEFS
+                                              ? gScriptManager->GetBasePointer(pCmd->mCmdNext)
+                                              : pCmd;
+            if (brief && brief->mType == SCRCMD_DISPLAY_BRIEF_NOW && static_cast<const SCR_TWO_PARAMS*>(brief)->mUnsigned1 == 1989)
+            {
+                ScriptThread::Next(pCmd);
+                return;
+            }
+        }
             case SCRCMD_CREATE_CHAR_2D:
             case SCRCMD_CREATE_CHAR_3D:
                 SCRCMD_CREATE_CHAR();

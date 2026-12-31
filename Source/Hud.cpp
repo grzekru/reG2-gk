@@ -1,5 +1,8 @@
 #define FIX16_POINT_ZERO kFpZero_7064C0
 #include "Hud.hpp"
+#if defined(GTA2_PORT_SDL)
+#include "../port/src/brief_voice.hpp"
+#endif
 #if defined(GTA2_PORT)
 // Port: AUTOSAVE, RETRY JOBS, the pause menu, the day and night cycle, the frame loop, TWIN STICK and the MINIMAP on
 // the HUD.
@@ -141,6 +144,9 @@ static inline void ProjectWorldToScreen_Hud_4B90E0(Camera* pCam, Fix16 x, Fix16 
 MATCH_FUNC(0x4bbbb0)
 Hud::~Hud()
 {
+#if defined(GTA2_PORT_SDL)
+    BriefVoice::Stop();
+#endif
 #if defined(GTA2_PORT)
     // Port: the pause menu's style and sounds, loaded with the city (Init) and freed with it.
     PortPauseMenu::Release();
@@ -2145,6 +2151,9 @@ void Hud_Brief::MovePrevBriefToCurrent()
 MATCH_FUNC(0x5d3350)
 void Hud_Brief::FreeCurrentBrief()
 {
+#if defined(GTA2_PORT_SDL)
+    BriefVoice::Stop();
+#endif
     Hud_BriefEntry* pBrief = this->mCurrBriefs;
     this->mCurrBriefs = pBrief->mpNext;
     pBrief->mpNext = this->mFreeBriefs;
@@ -2154,6 +2163,9 @@ void Hud_Brief::FreeCurrentBrief()
 MATCH_FUNC(0x5d3370)
 void Hud_Brief::MoveCurrentBriefToPrev()
 {
+#if defined(GTA2_PORT_SDL)
+    BriefVoice::Stop();
+#endif
     Hud_BriefEntry* pPrev = this->mCurrBriefs;
     this->mCurrBriefs = pPrev->mpNext;
     pPrev->mpNext = this->mPrevBriefs;
@@ -2368,6 +2380,11 @@ void Hud_Brief::StartCurrentBrief()
 {
     mNumChars = Hud_Brief::FormatCurrentBrief();
     mTickTimer = mNumChars * gHud_2B00->mTextSpeed;
+#if defined(GTA2_PORT_SDL)
+    // Queueing a message must not interrupt the one currently on screen.
+    if (!bStartNetworkGame)
+        BriefVoice::Start(gGameSession.GetScriptName(), mCurrBriefs->mBriefIdStr, PortSettings::DubbingVolume());
+#endif
     mFaceVariant = 0;
     mFaceAnimCharIdx = 0;
     mCurrBriefs->mWasDisplayed = 0;
@@ -2491,6 +2508,13 @@ void Hud_Brief::UpdateBrief()
     if (mCurrBriefs)
     {
         mTickTimer--;
+#if defined(GTA2_PORT_SDL)
+        // Use the mixer cursor so pauses and variable frame rates don't
+        // shorten a line. Missing files keep the original text timer.
+        const int remaining = BriefVoice::RemainingMs();
+        if (remaining >= 0)
+            mTickTimer = static_cast<u16>((remaining + 32) / 33);
+#endif
 
         if (!(mTickTimer % 3))
         {

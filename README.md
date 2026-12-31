@@ -1,7 +1,7 @@
 # reG2-gk
 
 A fork of [reG2](https://github.com/reG2-project/reG2) developed with **Linux** in mind.
-Plan routes on foot or by car, including rooftop jumps and safe drops. Start or replay missions from the pause menu, get short hints during jobs, and track missing GTA2 tokens and Kill Frenzy challenges across all three districts.
+Hear 1,251 lines of English dialogue across Downtown, Residential and Industrial. Plan routes on foot or by car, including rooftop jumps and safe drops. Start or replay missions from the pause menu, get short hints during jobs, and track missing GTA2 tokens and Kill Frenzy challenges across all three districts.
 
 Built and tested on Linux x86-64. [Features](#features-and-changes) · [Screenshots](#screenshots) · [Build and run](#build-and-run-on-linux-x86-64)
 
@@ -15,6 +15,9 @@ Built and tested on Linux x86-64. [Features](#features-and-changes) · [Screensh
 - **Collection autosaves** save your district progress after the 50th GTA2 token or the eighth Wang car, even with no hunt active. With **Autosave** enabled, wait for the saving indicator while on solid ground or stopped in a car.
 - **Esc → Missions → Kill Frenzy Hunt** guides you to the nearest available skull or challenge vehicle. The arrow pauses during the challenge and moves on after a win. Each district has 20 challenges. Failed attempts respawn during the hunt, even with **Frenzy Respawn** off. Leave the area to let a vehicle return. Earlier failures already locked in a save stay unavailable. Choose **Stop Frenzy Hunt**, start the token hunt or set a waypoint to stop tracking.
 - **No Respect Required** under **Options → Game → Difficulty** lets you accept gang phone jobs at any respect level in single player. It defaults to on. Gang attitudes, respect scores and mission order still apply.
+- **English dialogue** includes 1,251 lines recorded with ElevenLabs v4 across all three districts. Gang bosses have distinct voices, and subtitles follow the audio during calls, mission dialogue and replays. The Linux build copies the [recordings](voices/) beside the executable for offline playback. See [voice packs](docs/voice-packs.md) for installation and verification.
+- **Downtown exit** keeps the pink marker visible without interrupting mission dialogue with the exit reminder.
+- **Options → Sound → Dubbing** controls dialogue volume independently from sound effects and music. The default is 10 out of 10. During spoken lines, all other game audio fades to 20% of its usual level and returns smoothly when the line ends. Set Dubbing to 0 to keep the original subtitles and leave background audio unchanged.
 - **Options → Display → Mission Hints** shows a coloured mission title and the current objective in small text in the bottom-right corner. Some steps include an extra instruction, such as when to sound the horn or which guards to shoot. Vehicle objectives can show the model name, gang colours and roof emblem. Hints are on by default.
 - **Mission retry** fixes a pause menu crash that could occur before the first frame after reloading a checkpoint.
 

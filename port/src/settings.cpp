@@ -43,6 +43,7 @@ void port_SetFullscreenModeIndex(int index);
 void port_UpdateGameResolution();
 #endif
 #if defined(GTA2_PORT_SDL)
+#include "brief_voice.hpp"
 #include <SDL3/SDL.h>
 SDL_Window* port_MainSDLWindow();
 #endif
@@ -92,7 +93,9 @@ const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kFrameLimit, kShowFps,
 const s32 kNumGraphicsSettings = sizeof(kGraphicsSettings) / sizeof(kGraphicsSettings[0]);
 const s32 kNumDisplaySettings = sizeof(kDisplaySettings) / sizeof(kDisplaySettings[0]);
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-const Id kSoundSettings[] = {kSfxVolume, kMusicVolume};
+const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, kDubbingVolume};
+#elif defined(GTA2_PORT_SDL)
+const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, kDubbingVolume, k3dSound};
 #else
 const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
 #endif
@@ -103,7 +106,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET", L"NO RESPECT REQUIRED", L"GPS DISTANCE", L"LOCATION NAMES", L"CAR NAMES", L"MISSION HINTS"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET", L"NO RESPECT REQUIRED", L"GPS DISTANCE", L"LOCATION NAMES", L"CAR NAMES", L"MISSION HINTS", L"DUBBING"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -630,6 +633,13 @@ s32 LanguageIndex()
         }
     }
     return 0;
+}
+
+const char* VolumeKey(Id id)
+{
+    if (id == kDubbingVolume)
+        return "DubbingVol";
+    return id == kSfxVolume ? "SFXVol" : "CDVol";
 }
 
 // Volumes are shown 0 to 10, stored 0 to 127.
@@ -1484,6 +1494,11 @@ bool CarNames()
     return Screen(kCarNames) != 0;
 }
 
+s32 DubbingVolume()
+{
+    return Clamp(gRegistry.Get_Sound_Setting(VolumeKey(kDubbingVolume), 127), 0, 127);
+}
+
 bool MissionHints()
 {
     return Screen(kMissionHints) != 0;
@@ -1726,9 +1741,10 @@ bool Range(Id id, s32* pMin, s32* pMax, s32* pValue)
     {
         case kSfxVolume:
         case kMusicVolume:
+        case kDubbingVolume:
             *pMin = 0;
             *pMax = 10;
-            *pValue = VolumeStep(gRegistry.Get_Sound_Setting(id == kSfxVolume ? "SFXVol" : "CDVol", 127));
+            *pValue = VolumeStep(gRegistry.Get_Sound_Setting(VolumeKey(id), 127));
             return true;
         case kBrightness:
             *pMin = 1;
@@ -1838,7 +1854,8 @@ void Value(Id id, wchar_t* pOut)
     {
         case kSfxVolume:
         case kMusicVolume:
-            swprintf(pOut, L"%d", VolumeStep(gRegistry.Get_Sound_Setting(id == kSfxVolume ? "SFXVol" : "CDVol", 127)));
+        case kDubbingVolume:
+            swprintf(pOut, L"%d", VolumeStep(gRegistry.Get_Sound_Setting(VolumeKey(id), 127)));
             break;
         case k3dSound:
             Format(pOut, kValueLength, L"%ls", Translate(gRegistry.Sound_Setting_Exists("do_3d_sound") ? L"ON" : L"OFF"));
@@ -1989,11 +2006,18 @@ void Change(Id id, s32 delta)
     {
         case kSfxVolume:
         case kMusicVolume:
+        case kDubbingVolume:
         {
-            const char* name = id == kSfxVolume ? "SFXVol" : "CDVol";
+            const char* name = VolumeKey(id);
             const s32 volume = Clamp(VolumeStep(gRegistry.Get_Sound_Setting(name, 127)) + delta, 0, 10) * 127 / 10;
             gRegistry.Set_Sound_Setting(name, volume);
-            if (id == kSfxVolume)
+            if (id == kDubbingVolume)
+            {
+#if defined(GTA2_PORT_SDL)
+                BriefVoice::SetVolume(volume);
+#endif
+            }
+            else if (id == kSfxVolume)
             {
                 gRoot_sound.SetSfxVol(static_cast<u8>(volume));
             }

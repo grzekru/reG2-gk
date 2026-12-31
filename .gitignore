@@ -49,3 +49,5 @@ build.log
 /build_port
 /build_linux
 /build_linux64/
+# Local secrets written by `elevenlabs onboard`
+/.env

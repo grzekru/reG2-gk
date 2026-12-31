@@ -297,6 +297,12 @@ else()
         endif()
         target_link_libraries(gta2 PRIVATE gta2gl ${setup_lib} bink SDL3::SDL3 enet ${CMAKE_DL_LIBS} Threads::Threads)
     endif()
+    if(NOT ANDROID AND NOT EMSCRIPTEN AND NOT APPLE AND IS_DIRECTORY "${ROOT}/voices")
+        add_custom_command(TARGET gta2 POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory "${ROOT}/voices" "$<TARGET_FILE_DIR:gta2>/voices"
+            COMMENT "Copying English dialogue for Downtown, Residential and Industrial"
+            VERBATIM)
+    endif()
     if(openal_runtime AND NOT APPLE)
         add_custom_command(TARGET gta2 POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different ${openal_runtime} $<TARGET_FILE_DIR:gta2>)

@@ -6,6 +6,7 @@
 #include "miles3d.hpp"
 #include "port_platform.hpp"
 #include "../../src/net_hooks.hpp" // gPortNoAudio
+#include "../../src/brief_voice.hpp"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -87,6 +88,8 @@ struct Stream
 
 struct Driver
 {
+    HSTREAM mBrief = nullptr;
+    float mBackgroundGain = 1.0f;
     SDL_AudioStream* mDevice = NULL;
     S32 mMasterVolume = 127;
     std::vector<Sample*> mSamples;
@@ -681,6 +684,7 @@ void SDLCALL AudioCallback(void*, SDL_AudioStream* stream, int additional, int)
         return;
     }
     std::vector<float> mix((size_t)frames * 2, 0.0f);
+    Miles3D_Render(mix.data(), frames);
     u32 voices = 0;
     {
         std::lock_guard<std::recursive_mutex> lock(Lock());
@@ -697,9 +701,10 @@ void SDLCALL AudioCallback(void*, SDL_AudioStream* stream, int additional, int)
                     MixSampleTimed(s, mix.data(), window);
                 }
             }
+            auto* brief = reinterpret_cast<Stream*>(sDriver->mBrief);
             for (Stream* s : sDriver->mStreams)
             {
-                if (s->mStatus == SMP_PLAYING && StreamReady(s))
+                if (s != brief && s->mStatus == SMP_PLAYING && StreamReady(s))
                 {
                     MixStream(s, mix.data(), frames);
                 }
@@ -736,9 +741,26 @@ void SDLCALL AudioCallback(void*, SDL_AudioStream* stream, int additional, int)
             {
                 MixMovieSound(mix.data(), frames);
             }
+
+            // Attenuate the complete game mix, including 3D effects, before
+            // adding dialogue. Keep the gain across buffers and consecutive lines.
+            const bool playing = brief && brief->mStatus == SMP_PLAYING && StreamReady(brief);
+            const bool speaking = playing && brief->mVolume > 0;
+            float& gain = sDriver->mBackgroundGain;
+            if (speaking || gain < 1.0f)
+            {
+                const float step = 0.8f / ((speaking ? 0.08f : 0.35f) * kOutRate);
+                for (int i = 0; i < frames; ++i)
+                {
+                    gain = speaking ? SDL_max(0.2f, gain - step) : SDL_min(1.0f, gain + step);
+                    mix[2 * i] *= gain;
+                    mix[2 * i + 1] *= gain;
+                }
+            }
+            if (playing)
+                MixStream(brief, mix.data(), frames);
         }
     }
-    Miles3D_Render(mix.data(), frames);
     float peak = 0;
     for (float v : mix)
     {
@@ -912,6 +934,7 @@ void port_MixerStats(PortMixerStats* pOut)
 DXDEC void AILCALL AIL_waveOutClose(HDIGDRIVER)
 {
     LOCK;
+    BriefVoice::Stop();
     SDL_Log("Audio: the driver closed");
     DropFading();
     delete sDriver;
@@ -1111,6 +1134,63 @@ DXDEC void AILCALL AIL_start_stream(HSTREAM h)
     St(h)->mGain = -1;
     St(h)->mCurFrame = UINT_MAX;
     St(h)->mStatus = SMP_PLAYING;
+}
+
+void BriefVoice::SetVolume(int volume)
+{
+    LOCK;
+    if (sDriver && sDriver->mBrief)
+        AIL_set_stream_volume(sDriver->mBrief, volume);
+}
+
+void BriefVoice::Stop()
+{
+    LOCK;
+    if (sDriver && sDriver->mBrief)
+    {
+        AIL_close_stream(sDriver->mBrief);
+        sDriver->mBrief = nullptr;
+    }
+}
+
+void BriefVoice::Start(const char* script, const char* key, int volume)
+{
+    Stop();
+    if (!sDriver || !volume || !*key || key[strspn(key, "0123456789")])
+        return;
+    // Only stock single-player scripts have a matching dialogue pack.
+    const char* city = nullptr;
+    if (!SDL_strcasecmp(script, "data\\wil.scr"))
+        city = "wil";
+    else if (!SDL_strcasecmp(script, "data\\ste.scr"))
+        city = "ste";
+    else if (!SDL_strcasecmp(script, "data\\bil.scr"))
+        city = "bil";
+    else
+        return;
+
+    const char* base = SDL_GetBasePath();
+    char file[PATH_MAX];
+    if (!base || SDL_snprintf(file, sizeof(file), "%svoices/%s/en/%s.wav", base, city, key) >= (int)sizeof(file))
+        return;
+    HSTREAM voice = AIL_open_stream(nullptr, file, 0);
+    if (voice)
+    {
+        sDriver->mBrief = voice;
+        AIL_set_stream_volume(voice, volume);
+        AIL_start_stream(voice);
+    }
+}
+
+int BriefVoice::RemainingMs()
+{
+    LOCK;
+    if (!sDriver || !sDriver->mBrief)
+        return -1;
+    const Stream* s = St(sDriver->mBrief);
+    if (s->mStatus != SMP_PLAYING || !s->mRate || s->mPos >= s->mTotalFrames)
+        return 0;
+    return (int)ceil((s->mTotalFrames - s->mPos) * 1000.0 / s->mRate);
 }
 
 DXDEC void AILCALL AIL_set_stream_volume(HSTREAM h, S32 volume)
