@@ -3583,6 +3583,7 @@ void Hud::DrawGui()
         PortMinimap::DrawWaypointArrow();
         PortDayNight::DrawClock();
         PortFrameLoop::DrawFps();
+        PortMinimap::DrawDebug();
         PortAutosave::Draw();
         PortRetry::Draw();
         PortTwinStick::DrawReticle();

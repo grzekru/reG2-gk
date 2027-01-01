@@ -5,26 +5,27 @@
 #include "gps.hpp"
 #include "view.hpp"
 #include "Hud.hpp"
-#if defined(GTA2_PORT_SDL)
 #include "Camera.hpp"
 #include "Car.hpp"
-#include "TextTable.hpp"
-#include "mission_hints.hpp"
-#include <cstdio>
+#include "Char_Pool.hpp"
 #include "Draw.hpp"
 #include "Frontend.hpp"
 #include "Game.hpp"
-#include "Gang.hpp"
-#include "ObjectDefinitions.hpp"
 #include "Ped.hpp"
 #include "Player.hpp"
-#include "ScriptManager.hpp"
 #include "enums.hpp"
+#include "settings.hpp"
+#if defined(GTA2_PORT_SDL)
+#include "TextTable.hpp"
+#include "mission_hints.hpp"
+#include <cstdio>
+#include "Gang.hpp"
+#include "ObjectDefinitions.hpp"
+#include "ScriptManager.hpp"
 #include "explored.hpp"
 #include "hud_screen.hpp"
 #include "player_looks.hpp"
 #include "gtx_0x106C.hpp"
-#include "settings.hpp"
 #include "sprite.hpp"
 #include "winmain.hpp"
 #if defined(__ANDROID__)
@@ -1004,6 +1005,58 @@ bool MinimapRect(f32* pRect)
 {
     memcpy(pRect, sMinimapRect, sizeof(sMinimapRect));
     return sMinimapDrawn;
+}
+
+void DrawDebug()
+{
+    if (!PortSettings::DebugCounts() || !gViewCamera || !gGame_0x40 || !gGame_0x40->mLocalPlayer)
+        return;
+    const Ped* player = gGame_0x40->mLocalPlayer->GetActivePed();
+    if (!player)
+        return;
+
+    int peds = 0, cars = 0;
+    for (Ped* ped = gPedPool ? gPedPool->mPool.GetFirstUsed() : nullptr; ped; ped = ped->mpNext)
+        if (ped->IsActive() && ped->mGameObject && !ped->mPlayer && !ped->get_car())
+            ++peds;
+    for (Car* car = gCar_BC_Pool ? gCar_BC_Pool->mPool.GetFirstUsed() : nullptr; car; car = car->mpNext)
+        if (!car->IsTrainModel())
+            ++cars;
+
+    const float ui = gViewCamera->mUiScale.ToFloat();
+    const float right = UI_X(Fix16(640)).ToFloat() - 6 * ui;
+    const float left = right - 94 * ui;
+    const float top = UI_Y(Fix16(68)).ToFloat();
+#if defined(GTA2_PORT_SDL)
+    const float bottom = top + 76 * ui;
+    DrawRect(left, top, right, bottom, Rgba(.015f, .03f, .05f, .85f));
+    DrawRect(left, top, left + 1.5f * ui, bottom, Rgba(1, .78f, .15f, .95f));
+    DrawRect(left + 5 * ui, top + 36 * ui, right - 5 * ui, top + 37 * ui, Rgba(.72f, .80f, .86f, .45f));
+#endif
+    float y = top + 4 * ui;
+    const float scale = ui * .53f;
+    const auto row = [&](const wchar_t* name, wchar_t* value, bool total = false)
+    {
+        DrawString(name, Fix16(left + 6 * ui), Fix16(y), gDebugFont, Fix16(scale),
+                   total ? palette_types_enum::font_remaps_8 : palette_types_enum::sprites_2, total ? 2 : 0, 0, 0);
+        DrawString(value, Fix16(right - 5 * ui - scale * Frontend::GetMaxTextWidth(value, gDebugFont)), Fix16(y),
+                   gDebugFont, Fix16(scale), palette_types_enum::font_remaps_8, total ? 2 : 6, 0, 0);
+        y += 10.5f * ui;
+    };
+    wchar_t text[24];
+    swprintf(text, L"%.2f", player->get_cam_x().ToFloat());
+    row(L"X", text);
+    swprintf(text, L"%.2f", player->get_cam_y().ToFloat());
+    row(L"Y", text);
+    swprintf(text, L"%.2f", player->get_cam_z().ToFloat());
+    row(L"Z", text);
+    y += 5 * ui;
+    swprintf(text, L"%d", peds);
+    row(PortSettings::Translate(L"PEDS"), text);
+    swprintf(text, L"%d", cars);
+    row(PortSettings::Translate(L"CARS"), text);
+    swprintf(text, L"%d", peds + cars);
+    row(PortSettings::Translate(L"TOTAL"), text, true);
 }
 
 void Draw()

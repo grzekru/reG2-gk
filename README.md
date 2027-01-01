@@ -50,6 +50,7 @@ Every single-player mission features English voice acting generated with ElevenL
 
 ### Map and display
 
+- **Options → Display → Debug** shows your X, Y and Z coordinates and live counts of pedestrians, cars and their sum. Counts include off-screen objects and parked cars, excluding players, vehicle occupants and trains. Debug starts off.
 - **Waypoints** work with the mouse or keyboard. Press **M** to open the city map. Click a location or move the crosshair and press **Enter**. Select the same waypoint again to clear it. Without a waypoint, GPS follows the first active mission target.
 - **City map search** opens with **M → F**. Type a name such as `rocket launcher`, `tank` or `frenzy`. Press **Enter** to finish typing. Hover over a marker to see its name and level, then click to route to that exact location. Click again to clear the waypoint.
 - **Map filters** work in unexplored areas too. Click a row or press **1–7** to toggle uncollected tokens, weapons, power-ups, Kill Frenzy skulls and vehicles, parked cars, services or phones. **0** clears the search and shows all categories outside text entry. **Tab** switches between filters and the legend. A small skull marks vehicles that start a Kill Frenzy.

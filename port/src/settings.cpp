@@ -76,21 +76,21 @@ const Id kGraphicsSettings[] = {kPreset,
 // On the web the page owns full screen, there are no display modes, the frames follow the browser's and
 // there is no OpenAL for 3D sound.
 #if defined(__EMSCRIPTEN__)
-const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kFrameLimit, kShowFps, kViewGroup, kBrightness, kHudGroup, kHudScale, kSafeArea,
+const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kFrameLimit, kShowFps, kDebugCounts, kViewGroup, kBrightness, kHudGroup, kHudScale, kSafeArea,
                                kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps, kGpsDistance, kLocationNames, kCarNames, kMissionHints};
 #elif defined(__ANDROID__)
 // Android: always full screen at the display's mode, and no OpenAL for 3D sound.
-const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness,
+const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kVsync, kFrameLimit, kShowFps, kDebugCounts, kViewGroup, kBrightness,
                                kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly, kGps, kStreetGps, kGpsDistance, kLocationNames, kCarNames, kMissionHints,
                                kTouchGroup, kTouchControls, kTouchSize, kTouchOpacity};
 #else
-const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectRatio, kVsync, kFrameLimit, kShowFps,
+const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectRatio, kVsync, kFrameLimit, kShowFps, kDebugCounts,
                                kViewGroup, kBrightness, kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin,
                                kMinimapOnly, kGps, kStreetGps, kGpsDistance, kLocationNames, kCarNames, kMissionHints};
 #endif
 #else
 const Id kGraphicsSettings[] = {kHeadlights, kLightEffects};
-const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale,
+const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kFrameLimit, kShowFps, kDebugCounts, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale,
                                kSafeArea, kLocationNames, kCarNames};
 #endif
 const s32 kNumGraphicsSettings = sizeof(kGraphicsSettings) / sizeof(kGraphicsSettings[0]);
@@ -110,7 +110,7 @@ const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", 
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
                                        L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET", L"NO RESPECT REQUIRED", L"GPS DISTANCE", L"LOCATION NAMES", L"CAR NAMES", L"MISSION HINTS", L"DUBBING",
-                                       L"CAMERA MODE", L"TILT", L"TURN SPEED", L"MOUSE TURN"};
+                                       L"CAMERA MODE", L"TILT", L"TURN SPEED", L"MOUSE TURN", L"DEBUG"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ON FOOT"};
 
 struct Language
@@ -397,6 +397,11 @@ const Translation kTranslations[] = {
     {L"ANGLE FROM VERTICAL IN DEGREES. DEFAULT 32", NULL, "r2_353", {}},
     {L"TURN SPEED ON FOOT IN PERCENT. DEFAULT 100", NULL, "r2_354", {}},
     {L"MOVE THE MOUSE LEFT OR RIGHT TO TURN ON FOOT", NULL, "r2_355", {}},
+    {L"DEBUG", NULL, "r2_356", {}},
+    {L"PEDS", NULL, "r2_357", {}},
+    {L"CARS", NULL, "r2_358", {}},
+    {L"TOTAL", NULL, "r2_359", {}},
+    {L"SHOW POSITION AND LOADED PEDS AND CARS", NULL, "r2_360", {}},
     {L"CAMERA ZOOM", NULL, "r2_172", {L"ZOOM CAMERA", L"KAMERAZOOM", L"ZOOM CAMERA", L"ZOOM CÁMARA"}},
     {L"CAR ZOOM", NULL, "r2_173", {L"ZOOM VOITURE", L"FAHRZEUGZOOM", L"ZOOM VEICOLO", L"ZOOM COCHE"}},
     {L"VEHICLE ZOOM. LOWER VALUES SHOW MORE OF THE ROAD", NULL, "r2_174",
@@ -723,6 +728,8 @@ const char* ScreenName(Id id)
             return "blood";
         case kUpdateCheck:
             return "update_check";
+        case kDebugCounts:
+            return "port_debug_counts";
         case kShowFps:
             return "port_show_fps";
         case kAutosave:
@@ -1540,6 +1547,11 @@ bool UpdateCheck()
     return Screen(kUpdateCheck) != 0;
 }
 
+bool DebugCounts()
+{
+    return Screen(kDebugCounts) != 0;
+}
+
 bool ShowFps()
 {
     return Screen(kShowFps) != 0;
@@ -1708,6 +1720,8 @@ const wchar_t* Help(Id id)
             return L"ANGLE FROM VERTICAL IN DEGREES. DEFAULT 32";
         case kFootTurnSpeed:
             return L"TURN SPEED ON FOOT IN PERCENT. DEFAULT 100";
+        case kDebugCounts:
+            return L"SHOW POSITION AND LOADED PEDS AND CARS";
         case kMouseTurn:
             return L"MOVE THE MOUSE LEFT OR RIGHT TO TURN ON FOOT";
         case kCarZoom:
@@ -2200,6 +2214,7 @@ void Change(Id id, s32 delta)
         case kStrafeAnimation:
         case kCrosshair:
         case kVibration:
+        case kDebugCounts:
         case kShowFps:
         case kAutosave:
         case kRetry:

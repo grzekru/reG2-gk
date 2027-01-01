@@ -73,6 +73,7 @@ enum Id
     kCameraTilt,
     kFootTurnSpeed,
     kMouseTurn,
+    kDebugCounts,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -187,6 +188,7 @@ bool UpdateCheck();
 
 // SHOW FPS: the frames drawn per second in a corner of the HUD (frame_loop.hpp).
 bool ShowFps();
+bool DebugCounts();
 
 // AUTOSAVE: a save after each job and on quitting, beside the church's (autosave.hpp).
 bool Autosave();
