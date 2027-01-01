@@ -217,7 +217,7 @@ In single player, open ESC → MISSIONS between jobs and kill frenzies. AVAILABL
 
 Select COLLECT GTA2 TOKENS in MISSIONS to track missing tokens in Downtown, Residential or Industrial. GPS picks the nearest missing token in a straight line on the map and keeps it until you collect it, even when recalculating the route. The arrow uses the pickup’s actual height. GPS MAP and GPS STREET control the routes as usual. Tracking pauses during gang jobs and kill frenzies. STOP TOKEN HUNT or a manual waypoint ends tracking. Each pickup briefly shows TOKEN COLLECTED and your district total, even outside a hunt. The game saves collected tokens with normal district progress. Restart tracking after loading a save or changing districts.
 
-In single player, F5 toggles automatic movement towards the nearest missing token. It uses GPS to steer, jump and approach the next pickup. Movement, jump, attack or enter/exit returns control to the player. Routes involving traffic, vehicle changes or difficult ramps can require manual help. Set `GTA2_TOKEN_LIMIT=2` to end a demonstration after two new pickups.
+In single player, F5 toggles the walking autopilot for the active GPS destination. Choose a map pin, a tracked pickup or a mission target first. The autopilot stops when the pin changes or disappears. It refuses routes requiring a car and incomplete routes. Press F5 again or use movement, attack, jump or enter/exit to take control.
 
 Downtown has 49 permanent tokens. If the tutorial token is missing after you collect the others, the hunt restores it at the original training location. A token already collected in training counts toward the 50.
 

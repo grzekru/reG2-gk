@@ -117,6 +117,8 @@ extern std::vector<District> sDistricts;
 
 // The waypoint set on the MAP, cleared as the player reaches it and with the level.
 extern int sTokenNoticeTicks, sWangNoticeTicks, sFrenzyNoticeTicks;
+bool RouteTarget(f32& x, f32& y, f32& z);
+const wchar_t* AutopilotNotice();
 bool UpdateGPS(const Sprite& player, f32 x, f32 y, f32 z);
 extern bool sWaypoint;
 extern f32 sWaypointX, sWaypointY, sWaypointZ;

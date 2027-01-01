@@ -1304,7 +1304,7 @@ void Player::CharacterControls()
     if (gGame_0x40 && this == gGame_0x40->mLocalPlayer && !bStartNetworkGame && !PortSaves::Replaying())
     {
         const bool toggle = (input & input_bit::KeyDown) && ((input >> input_bit::KeyShift) & input_bit::KeyMask) == DIK_F5;
-        input = PortMinimap::TokenControls(input, toggle);
+        input = PortMinimap::AutopilotControls(input, toggle);
     }
 #endif
 

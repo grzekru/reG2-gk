@@ -6,8 +6,7 @@
 #include "retry.hpp"
 #if defined(GTA2_PORT_SDL)
 #include "token_gps.hpp"
-#include "token_driver.hpp"
-#include <cstdlib>
+#include "foot_autopilot.hpp"
 #include "input_bits.hpp"
 #include "wang_cars.hpp"
 #include "autosave.hpp"
@@ -1045,66 +1044,83 @@ const Sprite* PlayerSprite()
     return ped && (ped->get_car() || ped->mGameObject) ? ped->GetSprite() : nullptr;
 }
 
-static TokenDriver sDriver;
+static FootAutopilot sDriver;
 
-bool TokenMove(float& x, float& y)
+bool AutopilotMove(float& x, float& y)
 {
     x = sDriver.x;
     y = sDriver.y;
     return sDriver.enabled && sDriver.Moving();
 }
 
-u32 TokenControls(u32 input, bool toggle)
+static const wchar_t* sAutopilotNotice;
+static int sAutopilotTicks;
+
+const wchar_t* AutopilotNotice()
+{
+    return sAutopilotTicks ? sAutopilotNotice : nullptr;
+}
+
+u32 AutopilotControls(u32 input, bool toggle)
 {
     sDriver.ClearInput();
-    if (toggle && sBuilt)
-    {
-        const bool start = !sDriver.enabled;
+    if (!toggle && !sDriver.enabled)
+        return input;
+
+    const auto stop = [input](const wchar_t* notice = nullptr) {
         sDriver = {};
-        sDriver.enabled = start && (TrackingTokens() || ToggleTokens());
-        if (const char* limit = std::getenv("GTA2_TOKEN_LIMIT"))
-            sDriver.stopAt = TokensCollected() + std::clamp(std::atoi(limit), 1, 50);
-    }
-    if (!sDriver.enabled)
+        sAutopilotNotice = notice;
+        sAutopilotTicks = notice ? 90 : 0;
         return input;
-    if ((input & (input_bit::Forward | input_bit::Backward | input_bit::Left | input_bit::Right |
-                  input_bit::Attack | input_bit::HandbrakeJump | input_bit::EnterExit)) || !TrackingTokens())
-    {
-        sDriver = {};
-        return input;
-    }
-    if (sDriver.stopAt && TokensCollected() >= sDriver.stopAt)
-    {
-        sDriver = {};
-        ToggleTokens();
-        return input;
-    }
-    const Sprite* sprite = ReadySprite();
-    if (!sprite || !sWaypoint || !sRoads.Targets(sWaypointX, sWaypointY, sWaypointZ) ||
-        !gScriptManager || gScriptManager->IsOnMission() || gScriptManager->IsKillFrenzyActive())
-        return input;
+    };
     const Ped* ped = NavigationPed();
-    Car* car = ped->get_car();
-    if (!car && sRoads.NeedsCarJump())
+    if (!ped || gGame_0x40->mLocalPlayer->mWastedOrBusted)
+        return stop();
+    if (ped->get_car() || ped->IsPedGoingToEnterCar())
+        return stop(L"AUTOPILOT: YOU MUST BE ON FOOT");
+    if ((toggle && sDriver.enabled) ||
+        (input & (input_bit::Forward | input_bit::Backward | input_bit::Left | input_bit::Right |
+                  input_bit::Attack | input_bit::HandbrakeJump | input_bit::EnterExit)))
+        return stop();
+
+    const Sprite* sprite = ReadySprite();
+    f32 tx, ty, tz;
+    if (!sprite || !RouteTarget(tx, ty, tz))
+        return stop(toggle ? L"AUTOPILOT: SELECT A GPS TARGET" : nullptr);
+    if (toggle)
     {
-        if (ped->IsPedGoingToEnterCar())
-            return input;
-        if (Car* nearby = gCarManager_6C->GetNearestFrontVehicle(ped->mGameObject->mSpritePtr, 3u))
-            if (!nearby->IsTrainModel())
-                return input | input_bit::EnterExit;
+        sDriver = {};
+        sDriver.enabled = true;
+        sDriver.waypoint = sWaypoint;
+        sDriver.targetX = tx;
+        sDriver.targetY = ty;
+        sDriver.targetZ = tz;
+        sAutopilotTicks = 0;
     }
-    sDriver.Follow(sRoads, ToF(sprite->mXy.x), ToF(sprite->mXy.y), sWaypointX, sWaypointY, car != nullptr);
+    // A hunt may select another pickup on the very next update.
+    if (sDriver.waypoint != sWaypoint || (sWaypoint && (tx != sDriver.targetX || ty != sDriver.targetY || tz != sDriver.targetZ)))
+        return stop();
+
+    const float x = ToF(sprite->mXy.x), y = ToF(sprite->mXy.y), z = ToF(sprite->mZpos);
+    // Wait for a matching pedestrian route, even with all GPS overlays hidden.
+    if (sWaypoint && (TrackingTokens() || TrackingWangCars()))
+    {
+        if (!sRoads.Targets(tx, ty, tz) || !sRoads.Advance(x, y, z, false, ped->get_health()))
+            return input;
+    }
+    else if (!UpdateGPS(*sprite, tx, ty, tz))
+        return input;
+
+    if (sRoads.NeedsCarJump())
+        return stop(L"AUTOPILOT: THIS ROUTE REQUIRES A CAR");
+    if (sRoads.IsPartial() || sRoads.Path().empty())
+        return stop(L"AUTOPILOT: NO COMPLETE WALKING ROUTE");
+    if (!sWaypoint && sRoads.Path().size() == 1 && std::hypot(tx - x, ty - y) < .2f)
+        return stop();
+    sDriver.Follow(sRoads, x, y, tx, ty);
     if (!sDriver.Moving())
         return input;
-    if (!car)
-        return input | input_bit::Forward | (sDriver.jump ? input_bit::HandbrakeJump : 0);
-    if (sRoads.AtParking())
-        return input | (car->GetCarLinearSpeed().mValue < 0x200 ? input_bit::EnterExit : input_bit::HandbrakeJump);
-    const int angle = Fix16::atan2_fixed(Fix16(sDriver.y), Fix16(sDriver.x)).rValue;
-    const int turn = (angle - sprite->mRotation.rValue + 2160) % 1440 - 720;
-    if (abs(turn) > 18)
-        input |= turn > 0 ? input_bit::Left : input_bit::Right;
-    return input | (abs(turn) > 160 && ToF(car->GetCarLinearSpeed()) > .11f ? input_bit::HandbrakeJump : input_bit::Forward);
+    return input | input_bit::Forward | (sDriver.jump ? input_bit::HandbrakeJump : 0);
 }
 
 static TokenGPS::Origin GPSOrigin(const Sprite& sprite)
@@ -1492,6 +1508,8 @@ void Step()
         return;
     }
     const f32 toWaypointX = ToF(pSprite->mXy.x) - sWaypointX, toWaypointY = ToF(pSprite->mXy.y) - sWaypointY;
+    if (sAutopilotTicks > 0)
+        --sAutopilotTicks;
     // Check actual pickups, including tokens other than the marked one.
     if (sTokenNoticeTicks > 0)
         --sTokenNoticeTicks;
@@ -1515,7 +1533,8 @@ void Step()
         UpdateFrenzies(*pSprite);
     else if (sHunt != Hunt::None)
         UpdateHunt(*pSprite);
-    else if (sWaypoint && fabsf(toWaypointX) < kWaypointReached && fabsf(toWaypointY) < kWaypointReached)
+    else if (sWaypoint && fabsf(toWaypointX) < kWaypointReached && fabsf(toWaypointY) < kWaypointReached &&
+             (!sDriver.enabled || std::hypot(toWaypointX, toWaypointY) < .25f))
     {
         const float z = ToF(pSprite->mZpos);
         // Unknown-height pins must wait for the matching route. An empty
@@ -1705,6 +1724,7 @@ void Reset()
     // A new level: nothing of the last one's is kept, its gangs' pointers least of all.
     sBuilt = false;
     sDriver = {};
+    sAutopilotTicks = 0;
     sLastCollected = gGameSession.get_secret_tokens_collected();
     sTokenNoticeTicks = 0;
     sWangNoticeTicks = 0;

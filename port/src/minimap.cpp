@@ -569,15 +569,15 @@ static void DrawTargets(const View& v, f32 playerZ, bool city, std::vector<Spot>
 
 extern RoadMap sRoads;
 
-static const std::vector<int>* CurrentRoute()
+bool RouteTarget(f32& tx, f32& ty, f32& tz)
 {
-    const Sprite* player = PlayerSprite();
-    if (!player)
-        return nullptr;
-
-    f32 tx = sWaypointX, ty = sWaypointY, tz = sWaypointZ;
+    tx = sWaypointX;
+    ty = sWaypointY;
+    tz = sWaypointZ;
     if (!sWaypoint)
     {
+        if (!gHud_2B00)
+            return false;
         const ArrowTrace* target = nullptr;
         for (Hud_Arrow& arrow : gHud_2B00->mArrows.mArray)
         {
@@ -588,7 +588,7 @@ static const std::vector<int>* CurrentRoute()
             break;
         }
         if (!target)
-            return nullptr;
+            return false;
         tx = ToF(target->mAimX);
         ty = ToF(target->mAimY);
         tz = ToF(target->mAimZ);
@@ -596,6 +596,15 @@ static const std::vector<int>* CurrentRoute()
             tz = sRoads.ArrowHeight(tx, ty, tz);
     }
 
+    return true;
+}
+
+static const std::vector<int>* CurrentRoute()
+{
+    const Sprite* player = PlayerSprite();
+    f32 tx, ty, tz;
+    if (!player || !RouteTarget(tx, ty, tz))
+        return nullptr;
     if (!sWaypoint || (!TrackingTokens() && !TrackingWangCars()))
         UpdateGPS(*player, tx, ty, tz);
     return &sRoads.Path();
@@ -893,7 +902,12 @@ static void TrackTakeoff(Car* car)
 static bool DrawRouteInfo(const Sprite& player, float bottom)
 {
     wchar_t text[64];
-    if (sTokenNoticeTicks > 0 && TokenTotal() > 0)
+    if (const wchar_t* notice = AutopilotNotice())
+    {
+        PortSettings::Format(text, GTA2_COUNTOF(text), PortSettings::Translate(notice));
+        DrawStringScaled(text, Fix16(320 - Frontend::GetMaxTextWidth(text, gDebugFont) / 2), Fix16(101), gDebugFont);
+    }
+    else if (sTokenNoticeTicks > 0 && TokenTotal() > 0)
     {
         PortSettings::Format(text, GTA2_COUNTOF(text), L"TOKEN COLLECTED %d/%d", TokensCollected(), TokenTotal());
         DrawStringScaled(text, Fix16(320 - Frontend::GetMaxTextWidth(text, gDebugFont) / 2), Fix16(101), gDebugFont);

@@ -5,10 +5,11 @@
 namespace PortMinimap
 {
 // Controller outputs only. Movement, collisions and jumps stay with the game.
-struct TokenDriver
+struct FootAutopilot
 {
     bool enabled = false;
-    int stopAt = 0;
+    bool waypoint = false;
+    float targetX = 0, targetY = 0, targetZ = -1;
     float x = 0, y = 0;
     float lastX = 0, lastY = 0;
     int stalled = 0, cooldown = 0;
@@ -22,11 +23,11 @@ struct TokenDriver
         jump = false;
     }
 
-    void Follow(const RoadMap& roads, float px, float py, float tx, float ty, bool inCar)
+    void Follow(const RoadMap& roads, float px, float py, float tx, float ty)
     {
         ClearInput();
         const auto& path = roads.Path();
-        if (path.empty() || roads.IsPartial())
+        if (path.empty() || roads.IsPartial() || roads.NeedsCarJump())
             return;
         if (cooldown > 0)
             --cooldown;
@@ -64,7 +65,7 @@ struct TokenDriver
             const float before = (x * dx + y * dy) / length;
             const float side = (x * dy - y * dx) / length;
             const bool gap = roads.IsJump(a, b);
-            if (!inCar && gap)
+            if (gap)
             {
                 const float offset = roads.CornerOffset(a, b);
                 x += dy * offset;
@@ -76,14 +77,14 @@ struct TokenDriver
                     jump = before <= (length > 1.5f ? -.30f : .07f) && before > -.54f;
                 }
             }
-            else if (inCar || before < -.01f || std::abs(side) < .24f)
+            else if (before < -.01f || std::abs(side) < .24f)
             {
                 x += dx;
                 y += dy;
             }
         }
         // Hop over a low obstacle absent from the static map.
-        if (!inCar && !cooldown && (jump || stalled == 9))
+        if (!cooldown && (jump || stalled == 9))
         {
             jump = true;
             cooldown = 32;

@@ -171,13 +171,13 @@ bool ChaseStrafe()
 #endif
 }
 
-// Chase steering and automatic token runs use world-space walking in Classic.
+// Chase steering and the foot autopilot use world-space walking in Classic.
 Ped* WalkingPed()
 {
     bool direct = ChaseStrafe();
 #if defined(GTA2_PORT_SDL)
     float x, y;
-    direct = direct || PortMinimap::TokenMove(x, y);
+    direct = direct || PortMinimap::AutopilotMove(x, y);
 #endif
     Ped* pPed = direct ? ControlledPed() : PlayerPed();
     return pPed && pPed->mGameObject && !pPed->get_car() ? pPed : NULL;
@@ -684,7 +684,7 @@ void PedControls(Player* pPlayer, Ped* pPed)
     sTurnRemainder = units - sMouseTurn;
     const bool twin = PortSettings::TwinStick();
     float autoX, autoY;
-    const bool automatic = PortMinimap::TokenMove(autoX, autoY);
+    const bool automatic = PortMinimap::AutopilotMove(autoX, autoY);
     const bool strafe = !automatic && ChaseStrafe();
     static bool held;
     static s32 basis, previous;
