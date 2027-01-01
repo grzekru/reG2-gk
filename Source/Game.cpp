@@ -348,6 +348,28 @@ static void AddXenotonWalkway()
     for (int y : {80, 81})
         map.AddNewBlock(154, y, 5, &block);
 }
+
+// The northbound lane has a single south arrow before the junction.
+// ChangeBlock clones the shared column and block for this tile only.
+static void FixIndustrialLane()
+{
+    if (bStartNetworkGame || strcmp(gGameSession.GetMapName(), "data\\bil.gmp"))
+        return;
+
+    Map_0x370& map = *gMap_0x370;
+    const auto* lane = map.GetBlockOrNull(78, 214, 1);
+    if (!lane || lane->mLid != 58099 || lane->mSlopeType != ROAD || lane->mArrows != block_arrow::green_down_8)
+        return;
+
+    const auto columnIdx = *map.mpDmap->get_base(214, 78);
+    const auto* column = reinterpret_cast<const gmp_col_info*>(&map.mpDmap->mpColumn[columnIdx]);
+    const u32 words = 1 + column->mHeight - column->mOffset;
+    if (map.mColumnWords360 + words > static_cast<u32>(map.mColumnWordExtra) ||
+        map.mNumBlocks354 >= static_cast<u32>(map.mNumBlocksExtra) ||
+        map.mObj.mMaxIdx >= static_cast<s32>(GTA2_COUNTOF(map.mObj.mDmapInfos)))
+        return;
+    map.ChangeBlock(78, 214, 1, 7, block_arrow::green_up_4);
+}
 #endif
 
 MATCH_FUNC(0x4B8EB0)
@@ -406,6 +428,7 @@ void Game::BootGame()
     gPlyDat->DoMuchCashCheat();
 #if defined(GTA2_PORT_SDL)
     AddXenotonWalkway();
+    FixIndustrialLane();
 #endif
 }
 

@@ -2,6 +2,7 @@
 #if defined(GTA2_PORT)
 // Port: TWIN STICK's free aim (ComputeAimAngle) and the shooters' lead (UpdateFacingAngle).
 #include "../port/src/twin_stick.hpp"
+#include "../port/src/autosave.hpp"
 // Port: VIBRATION for the player's hits (TakeDamage).
 #include "../port/src/rumble.hpp"
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
@@ -2373,6 +2374,9 @@ bool Ped::HandlePickupCollision(Object* pPickUp)
         // inc counter and remove pick up
         gGameSession.IncSecretTokensCollected();
         gObject_5C->mUncollectedTokens[pPickUp->GetParam()] = false;
+#if defined(GTA2_PORT)
+        PortAutosave::TokenCollected();
+#endif
         bCollected = true;
     }
     else

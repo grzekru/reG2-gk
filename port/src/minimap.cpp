@@ -7,6 +7,8 @@
 #include "Hud.hpp"
 #include "Camera.hpp"
 #include "Car.hpp"
+#include "CarInfoTable.hpp"
+#include "traffic_models.hpp"
 #include "Char_Pool.hpp"
 #include "Draw.hpp"
 #include "Frontend.hpp"
@@ -590,6 +592,8 @@ static const std::vector<int>* CurrentRoute()
         tx = ToF(target->mAimX);
         ty = ToF(target->mAimY);
         tz = ToF(target->mAimZ);
+        if (target->mTargetType == ArrowTargetType::XYZ_Coord_1)
+            tz = sRoads.ArrowHeight(tx, ty, tz);
     }
 
     if (!sWaypoint || (!TrackingTokens() && !TrackingWangCars()))
@@ -605,43 +609,73 @@ static float HudBottom()
     return ToF(UI_Y(Fix16(480))) - (height + 8) * ToF(gViewCamera->mUiScale);
 }
 
-// Return the space left above the vehicle row for GPS and mission hints.
+static bool VehicleName(int model, wchar_t (&name)[48])
+{
+    char key[16];
+    snprintf(key, sizeof(key), "car%d", model);
+    if (!gText_0x14->KeyExists(key))
+        return false;
+    const wchar_t* label = gText_0x14->TKeyFind(key);
+    if (!label || !*label)
+        return false;
+    wcsncpy(name, label, GTA2_COUNTOF(name) - 1);
+    name[GTA2_COUNTOF(name) - 1] = 0;
+    gText_0x14->StrToUpper(name);
+    return true;
+}
+
+constexpr float ticksPerSecond = 30.f;
+
+// Return the space left above the vehicle panel for GPS and mission hints.
 static float DrawVehicleStatus(float bottom)
 {
     const Ped* ped = NavigationPed();
-    const Car* car = ped ? ped->get_car() : nullptr;
-    if (!car || car->IsTrainModel() || !gText_0x14)
+    Car* car = ped ? ped->get_car() : nullptr;
+    if (!car || car->IsTrainModel() || !gText_0x14 || !gCarInfo_808 ||
+        !gCarInfo_808->GetModelPhysicsFromIdx(car->GetCarInfoIdx()))
         return bottom;
 
-    char key[16];
-    snprintf(key, sizeof(key), "car%d", car->GetCarInfoIdx());
     wchar_t name[48] = {};
-    if (const wchar_t* label = gText_0x14->TKeyFind(key))
-    {
-        wcsncpy(name, label, GTA2_COUNTOF(name) - 1);
-        gText_0x14->StrToUpper(name);
-    }
+    VehicleName(car->GetCarInfoIdx(), name);
 
-    // AccumulateDamage triggers the explosion at 32000. Wrecks use 32001.
+    // AccumulateDamage multiplies incoming damage by the model's anti-strength
+    // before applying it to the common 32000-point damage meter.
     const int percent = car->mDamage <= 0 ? 100 : 100 - car->mDamage / 320;
-    wchar_t value[8];
+    const float multiplier = ToF(car->GetAntiStrength());
+    wchar_t value[8], speed[32], limit[24], mass[32], health[24];
     swprintf(value, L"%d%%", percent);
+    if (multiplier > 0)
+        swprintf(health, L"%d HP", static_cast<int>(roundf(32000.f / multiplier)));
+    else
+        swprintf(health, L"-- HP");
+
+    // Map blocks per game second, independent of rendering frame rate.
+    swprintf(speed, L"%.1f %ls", ToF(car->GetCarLinearSpeed()) * ticksPerSecond, PortSettings::Translate(L"BLOCKS/S"));
+    swprintf(limit, L"MAX %.1f", ToF(car->GetMaxSpeed()) * ticksPerSecond);
+    swprintf(mass, L"%ls %.1f", PortSettings::Translate(L"MASS"), ToF(car->GetMass()));
+
     const float ui = ToF(gViewCamera->mUiScale);
     const float right = ToF(UI_X(Fix16(640))) - 8 * ui;
-    const float top = bottom - 21 * ui;
-    const int width = Frontend::GetMaxTextWidth(name, gDebugFont);
-    const float scale = ui * fminf(.68f, 142.f / fmaxf(1, width));
-    const float valueScale = .68f * ui;
-    const float valueX = right - 6 * ui - Frontend::GetMaxTextWidth(value, gDebugFont) * valueScale;
-    wchar_t full[5] = L"100%";
-    const float left = right - Frontend::GetMaxTextWidth(full, gDebugFont) * valueScale - (*name ? 22 : 12) * ui - width * scale;
+    const float top = bottom - 50 * ui;
+    const float left = right - 174 * ui;
     DrawRect(left, top, right, bottom, Rgba(.015f, .03f, .05f, .82f));
     const u32 colour = percent <= 20 ? Rgba(1, .2f, .14f, 1) : percent <= 50 ? Rgba(1, .78f, .15f, 1) : Rgba(.2f, .9f, .55f, 1);
     DrawRect(left, bottom - 2 * ui, left + (right - left) * percent / 100, bottom, colour);
-    DrawString(name, Fix16(left + 6 * ui), Fix16(top + 9.5f * ui - 13 * scale), gDebugFont, Fix16(scale),
-               palette_types_enum::sprites_2, 0, 0, 0);
-    DrawString(value, Fix16(valueX), Fix16(top + 9.5f * ui - 13 * valueScale), gDebugFont, Fix16(valueScale),
-               palette_types_enum::font_remaps_8, 2, 0, 0);
+
+    // Reserve fixed columns so the panel stays still as the speed changes.
+    const auto row = [&](wchar_t* label, wchar_t* number, float y, float size, float column) {
+        const int lw = Frontend::GetMaxTextWidth(label, gDebugFont);
+        const int rw = Frontend::GetMaxTextWidth(number, gDebugFont);
+        const float ls = ui * fminf(size, column / fmaxf(1, lw));
+        const float rs = ui * fminf(size, (156 - column) / fmaxf(1, rw));
+        DrawString(label, Fix16(left + 6 * ui), Fix16(top + y * ui - 13 * ls), gDebugFont, Fix16(ls),
+                   palette_types_enum::sprites_2, 0, 0, 0);
+        DrawString(number, Fix16(right - 6 * ui - rw * rs), Fix16(top + y * ui - 13 * rs), gDebugFont, Fix16(rs),
+                   palette_types_enum::font_remaps_8, 2, 0, 0);
+    };
+    row(name, value, 9.5f, .68f, 116);
+    row(speed, limit, 25, .56f, 89);
+    row(mass, health, 39.5f, .56f, 79);
     return top - 4 * ui;
 }
 
@@ -786,6 +820,76 @@ static void DrawMissionHint(float bottom)
         DrawHintCar(*info, model, hint.model == markedCar ? car : nullptr, right - 20 * ui, mid, 30 * ui);
 }
 
+static JumpEstimate CheckJumpCar(int model, float condition = 1.f)
+{
+    const auto* p = gCarInfo_808->GetModelPhysicsFromIdx(static_cast<u8>(model));
+    if (!p || ToF(p->mMass) <= 0 || ToF(p->mMaxSpeed) <= 0)
+        return {0, -1.f};
+    const JumpCar car = {ToF(p->mMass) * 1.05f, ToF(p->mThrust), ToF(p->mMaxSpeed), ToF(p->mRearEndStability),
+                         ToF(p->mGear1Multiplier), ToF(p->mGear2Multiplier), ToF(p->mGear3Multiplier),
+                         ToF(p->mGear2Speed), ToF(p->mGear3Speed), p->mTurbo != 0, condition};
+    return EstimateJumps(sRoads.JumpPlan(), sRoads.Path().size(), car);
+}
+
+static int JumpAdvice(Car* car, wchar_t (&suggestion)[128])
+{
+    if (!gCarInfo_808 || (car && car->IsTrainModel()))
+        return 0;
+    const int failed = car ? CheckJumpCar(car->GetCarModelForPhysics(), ToF(car->GetDamageFactorOnSpeed())).failed : 0;
+    if ((car && !failed) || !gCarManager_6C || !gGtx_0x106C || !gGtx_0x106C->mCari || !gText_0x14)
+        return failed;
+
+    const auto traffic = PortTraffic::DistrictModels();
+    // Rank traffic models by their smallest surplus across the remaining jumps.
+    float best[2] = {-1, -1};
+    wchar_t names[2][48] = {};
+    for (int id = 0; id < 256; ++id)
+    {
+        if (!traffic.available[id] || (car && id == car->GetCarInfoIdx()))
+            continue;
+        const auto* info = gGtx_0x106C->get_car_info_4BF1F0(static_cast<u8>(id));
+        if (!info || info->IsTrailer() || !info->passengers)
+            continue;
+        const float margin = CheckJumpCar(id).margin;
+        wchar_t name[48];
+        if (margin <= best[1] || margin < 0 || !VehicleName(id, name))
+            continue;
+        const int slot = margin > best[0] ? 0 : 1;
+        if (!slot)
+        {
+            best[1] = best[0];
+            wcscpy(names[1], names[0]);
+        }
+        best[slot] = margin;
+        wcscpy(names[slot], name);
+    }
+    if (best[0] >= 0)
+    {
+        wchar_t models[100];
+        PortSettings::Format(models, GTA2_COUNTOF(models), L"%ls%ls%ls", names[0], best[1] >= 0 ? L", " : L"", names[1]);
+        PortSettings::Format(suggestion, GTA2_COUNTOF(suggestion), PortSettings::Translate(L"TRY %ls"), models);
+    }
+    return failed;
+}
+
+// Sample on simulation ticks so a skipped render frame cannot miss
+// takeoff. Air drag after launch no longer changes the indication.
+static const Car* sAirborneCar = nullptr;
+static float sTakeoffX, sTakeoffY;
+
+static void TrackTakeoff(Car* car)
+{
+    if (!car || car->IsTrainModel() || !car->IsCarInAir())
+        sAirborneCar = nullptr;
+    else if (sAirborneCar != car)
+    {
+        const auto v = car->GetLinearVelocity();
+        sTakeoffX = ToF(v.x);
+        sTakeoffY = ToF(v.y);
+        sAirborneCar = car;
+    }
+}
+
 static bool DrawRouteInfo(const Sprite& player, float bottom)
 {
     wchar_t text[64];
@@ -812,9 +916,17 @@ static bool DrawRouteInfo(const Sprite& player, float bottom)
 
     if (sRoads.IsPartial() || sRoads.NeedsCarJump())
     {
-        if (sRoads.IsPartial())
+        wchar_t suggestion[128] = {};
+        Car* car = NavigationPed()->get_car();
+        const int failed = sRoads.IsPartial() ? 0 : JumpAdvice(car, suggestion);
+        if (sRoads.LimitedByHealth())
+            PortSettings::Format(text, GTA2_COUNTOF(text), PortSettings::Translate(L"GPS: PARTIAL ROUTE - LOW HP"));
+        else if (sRoads.IsPartial())
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: PARTIAL ROUTE");
-        else if (!NavigationPed()->get_car())
+        else if (failed)
+            PortSettings::Format(text, GTA2_COUNTOF(text), PortSettings::Translate(L"GPS: CAR TOO SLOW FOR JUMP %d/%d"),
+                                 failed, sRoads.CarJumpsLeft());
+        else if (!car)
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: GET A FAST CAR");
         else if (sRoads.CarJumpsLeft() > 1)
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: %d CAR JUMPS AHEAD", sRoads.CarJumpsLeft());
@@ -826,10 +938,37 @@ static bool DrawRouteInfo(const Sprite& player, float bottom)
         const auto& banner = gHud_2B00->mCarName;
         const bool occupied = (gHud_2B00->mZoneName.mTimer && PortSettings::LocationNames()) ||
                               (banner.mDisplayTime && (banner.mRadioStation || PortSettings::CarNames()));
-        const int width = Frontend::GetMaxTextWidth(text, gDebugFont);
-        const Fix16 scale = gViewCamera->mUiScale * Fix16(fminf(.75f, 200.f / fmaxf(1, width)));
-        DrawString(text, UI_X(Fix16(320)) - Fix16(width * .5f) * scale, UI_Y(Fix16(occupied ? 50 : 4)),
-                   gDebugFont, scale, palette_types_enum::sprites_2, 0, 0, 0);
+        const auto drawLine = [&](wchar_t* line, int y, int remap = 0) {
+            const int width = Frontend::GetMaxTextWidth(line, gDebugFont);
+            const Fix16 scale = gViewCamera->mUiScale * Fix16(fminf(.75f, 200.f / fmaxf(1, width)));
+            DrawString(line, UI_X(Fix16(320)) - Fix16(width * .5f) * scale, UI_Y(Fix16(y)),
+                       gDebugFont, scale, remap ? palette_types_enum::font_remaps_8 : palette_types_enum::sprites_2,
+                       remap, 0, 0);
+        };
+        const int top = occupied ? 50 : 4;
+        int y = top;
+        const JumpLeg* jump = sRoads.NextJump();
+        if (car && !car->IsTrainModel() && !sRoads.IsPartial() && jump && std::isfinite(jump->required))
+        {
+            const auto velocity = car->GetLinearVelocity();
+            const bool enough = sAirborneCar == car ? jump->FastEnough(sTakeoffX, sTakeoffY)
+                                                    : jump->FastEnough(ToF(velocity.x), ToF(velocity.y));
+            wchar_t speed[64];
+            swprintf(speed, L"%ls %.1f %ls", PortSettings::Translate(L"GPS: REQUIRED SPEED"),
+                     jump->required * ticksPerSecond, PortSettings::Translate(L"BLOCKS/S"));
+            drawLine(speed, y, enough ? 2 : 5);
+            y += 16;
+            // The threshold replaces the generic single jump notice.
+            if (!failed && sRoads.CarJumpsLeft() == 1 && !sRoads.ShortRunAhead())
+                text[0] = 0;
+        }
+        if (*text)
+        {
+            drawLine(text, y);
+            y += 16;
+        }
+        if (*suggestion)
+            drawLine(suggestion, y);
     }
     if (!PortSettings::GpsDistance())
         return false;
@@ -855,6 +994,44 @@ static u32 RouteColour(const RoadMap::Node& node, bool car, f32 alpha)
     return car && node.road ? Rgba(.1f, 1, .9f, alpha) : Rgba(1, .78f, .15f, alpha);
 }
 
+static void DrawRouteSegment(f32 lastX, f32 lastY, f32 x, f32 y, f32 radius, u32 colour)
+{
+    const f32 scale = radius / hypotf(x - lastX, y - lastY);
+    const f32 ox = (lastY - y) * scale, oy = (x - lastX) * scale;
+    const f32 xyuv[] = {lastX + ox, lastY + oy, 0, 0, lastX - ox, lastY - oy, 0, 0, x + ox, y + oy, 0, 0,
+                        x + ox, y + oy, 0, 0, lastX - ox, lastY - oy, 0, 0, x - ox, y - oy, 0, 0};
+    const u32 colours[6] = {colour, colour, colour, colour, colour, colour};
+    port_DrawMinimap(-1, 0, 0, NULL, 0, xyuv, colours, 6);
+}
+
+// Show the aiming line even when the ramp and landing are both off screen.
+// Use the planned flight endpoints, not the waypoint beyond the landing.
+static void DrawJumpLine(const RoadMap::Node& from, const RoadMap::Node& to)
+{
+    const f32 dx = to.x - from.x, dy = to.y - from.y;
+    const f32 edge = .5f / fmaxf(fabsf(dx), fabsf(dy));
+    f32 x, y, endX, endY;
+    PortView::GroundToScreen(from.x + .5f + dx * edge, from.y + .5f + dy * edge,
+                             from.Surface(dx * edge, dy * edge), &x, &y);
+    PortView::GroundToScreen(to.x + .5f, to.y + .5f, to.height, &endX, &endY);
+    const f32 vx = endX - x, vy = endY - y;
+    const f32 length = hypotf(vx, vy);
+    if (length < 1.f || fmaxf(x, endX) < -8 || fmaxf(y, endY) < -8 ||
+        fminf(x, endX) > gViewCamera->mScreenPxWidth + 8 || fminf(y, endY) > gViewCamera->mScreenPxHeight + 8)
+        return;
+
+    const int count = std::max(2, int(ceilf(hypotf(dx, dy) * 1.6f)));
+    const f32 radius = fmaxf(1.f, .035f * length / hypotf(dx, dy));
+    const u32 orange = JumpColour(from, to, .89f);
+    for (int i = 0; i < count; ++i)
+    {
+        const f32 a = i / (count - .35f), b = (i + .65f) / (count - .35f);
+        const f32 x0 = x + a * vx, y0 = y + a * vy, x1 = x + b * vx, y1 = y + b * vy;
+        DrawRouteSegment(x0, y0, x1, y1, radius * 1.65f, Rgba(0, .03f, .06f, .55f));
+        DrawRouteSegment(x0, y0, x1, y1, radius, orange);
+    }
+}
+
 // Project each arrow onto the same ground plane as the corresponding block.
 static void DrawStreetRoute()
 {
@@ -862,6 +1039,13 @@ static void DrawStreetRoute()
     if (!path)
         return;
     const size_t drivingSteps = sRoads.DrivingSteps();
+    for (const JumpLeg& leg : sRoads.JumpPlan())
+    {
+        if (leg.stepsToGoal >= path->size())
+            continue;
+        const size_t landing = path->size() - leg.stepsToGoal;
+        DrawJumpLine(sRoads.At((*path)[landing - 1]), sRoads.At((*path)[landing]));
+    }
     // Cull by camera bounds, not by distance along the path. Long bends and
     // adjacent lanes can put visible arrows far beyond the start of the route.
     for (size_t i = 0; i + 1 < path->size(); ++i)
@@ -869,46 +1053,51 @@ static void DrawStreetRoute()
         const auto& n = sRoads.At((*path)[i]);
         const auto& next = sRoads.At((*path)[i + 1]);
         const bool jump = sRoads.IsJump(n, next);
-        const bool finalStep = !i && !jump && path->size() == 2;
-        if (!i && !jump && !finalStep && !sRoads.AtParking())
+        const int arrows = RoadMap::StreetArrowCount(n, next, jump);
+        const bool guideAhead = !i && !jump && ((path->size() == 2 && arrows == 1) || sRoads.OnTrack(n));
+        const int first = !i && !jump && !guideAhead && !sRoads.AtParking() ? 1 : 0;
+        if (first == arrows)
             continue;
         const int stepX = next.x - n.x, stepY = next.y - n.y;
         const f32 length = sqrtf(float(stepX * stepX + stepY * stepY));
         const f32 dx = stepX / length, dy = stepY / length;
         // A gap needs a late takeoff. Place the front chevron by the lip.
         const bool gap = length > 1.5f;
-        // Keep the last direction visible in front of the player.
-        const f32 offset = jump && gap ? .34f : finalStep ? .4f : 0.f;
+        // Keep the direction visible just ahead of a player on the rails.
+        const f32 offset = jump && gap ? .34f : guideAhead ? .4f : 0.f;
         const f32 corner = jump ? sRoads.CornerOffset(n, next) : 0.f;
-        const f32 x = n.x + .5f + dx * offset + stepX * corner;
-        const f32 y = n.y + .5f + dy * offset - stepY * corner;
-        f32 sx, sy, edge, unused;
-        PortView::GroundToScreen(x, y, n.height, &sx, &sy);
-        PortView::GroundToScreen(x + .5f, y, n.height, &edge, &unused);
-        const f32 margin = fabsf(edge - sx);
-        if (sx < -margin || sy < -margin || sx > gViewCamera->mScreenPxWidth + margin ||
-            sy > gViewCamera->mScreenPxHeight + margin)
-            continue;
-        for (int layer = 0; layer < (jump ? 4 : 2); ++layer)
+        for (int tile = first; tile < arrows; ++tile)
         {
-            const bool fill = layer % 2;
-            const f32 k = jump ? (fill ? .14f : .17f) : (fill ? .18f : .23f);
-            const f32 shift = layer >= 2 ? -.32f : 0.f;
-            // Keep the rear chevron orange for jumps and both red for risky drops.
-            const bool warning = jump && (layer >= 2 || RoadMap::DamagingDrop(n, next));
-            const u32 colour = !fill ? Rgba(0, .05f, .1f, .11f) : warning ? JumpColour(n, next, .76f)
-                                       : RouteColour(n, i < drivingSteps, jump ? .76f : .44f);
-            const u32 colours[6] = {colour, colour, colour, colour, colour, colour};
-            const f32 shape[6][2] = {{1, 0}, {-1, -1}, {-.35f, 0}, {1, 0}, {-.35f, 0}, {-1, 1}};
-            f32 vertices[24] = {};
-            for (int j = 0; j < 6; ++j)
+            const f32 x = n.x + .5f + dx * (offset + tile) + stepX * corner;
+            const f32 y = n.y + .5f + dy * (offset + tile) - stepY * corner;
+            f32 sx, sy, edge, unused;
+            PortView::GroundToScreen(x, y, n.height, &sx, &sy);
+            PortView::GroundToScreen(x + .5f, y, n.height, &edge, &unused);
+            const f32 margin = fabsf(edge - sx);
+            if (sx < -margin || sy < -margin || sx > gViewCamera->mScreenPxWidth + margin ||
+                sy > gViewCamera->mScreenPxHeight + margin)
+                continue;
+            for (int layer = 0; layer < (jump ? 4 : 2); ++layer)
             {
-                const f32 a = shape[j][0] * k + shift, b = shape[j][1] * k;
-                const f32 ox = a * dx - b * dy, oy = a * dy + b * dx;
-                PortView::GroundToScreen(x + ox, y + oy, n.Surface(ox + dx * offset, oy + dy * offset),
-                                         &vertices[4 * j], &vertices[4 * j + 1]);
+                const bool fill = layer % 2;
+                const f32 k = jump ? (fill ? .14f : .17f) : (fill ? .18f : .23f);
+                const f32 shift = layer >= 2 ? -.32f : 0.f;
+                // Keep the rear chevron orange for jumps and both red for risky drops.
+                const bool warning = jump && (layer >= 2 || RoadMap::DamagingDrop(n, next));
+                const u32 colour = !fill ? Rgba(0, .05f, .1f, .11f) : warning ? JumpColour(n, next, .76f)
+                                           : RouteColour(n, i < drivingSteps, jump ? .76f : .44f);
+                const u32 colours[6] = {colour, colour, colour, colour, colour, colour};
+                const f32 shape[6][2] = {{1, 0}, {-1, -1}, {-.35f, 0}, {1, 0}, {-.35f, 0}, {-1, 1}};
+                f32 vertices[24] = {};
+                for (int j = 0; j < 6; ++j)
+                {
+                    const f32 a = shape[j][0] * k + shift, b = shape[j][1] * k;
+                    const f32 ox = a * dx - b * dy, oy = a * dy + b * dx;
+                    PortView::GroundToScreen(x + ox, y + oy, n.Surface(ox + dx * (offset + tile), oy + dy * (offset + tile)),
+                                             &vertices[4 * j], &vertices[4 * j + 1]);
+                }
+                port_DrawMinimap(-1, 0, 0, NULL, 0, vertices, colours, 6);
             }
-            port_DrawMinimap(-1, 0, 0, NULL, 0, vertices, colours, 6);
         }
     }
 }
@@ -945,10 +1134,12 @@ static void DrawRoute(const View& v)
     for (size_t i = 0; i < path->size(); ++i)
     {
         const auto& n = sRoads.At((*path)[i]);
-        const bool jump = i && sRoads.IsJump(sRoads.At((*path)[i - 1]), n);
+        // Match the street arrow at the start of this segment.
+        const auto& from = i ? sRoads.At((*path)[i - 1]) : n;
+        const bool jump = i && sRoads.IsJump(from, n);
         const f32 wx = n.x + .5f, wy = n.y + .5f;
-        const u32 colour = jump ? JumpColour(sRoads.At((*path)[i - 1]), n, v.mAlpha)
-                                : RouteColour(n, drivingSteps && i <= drivingSteps, v.mAlpha);
+        const u32 colour = jump ? JumpColour(from, n, v.mAlpha)
+                                : RouteColour(from, drivingSteps && i <= drivingSteps, v.mAlpha);
         f32 x, y, out;
         if (!ToScreen(v, wx, wy, radius * 2, 1.0f, &x, &y, &out))
         {
@@ -963,12 +1154,7 @@ static void DrawRoute(const View& v)
         if (x != lastX && y != lastY)
         {
             // A bounding rectangle would fill the entire corner on the city map.
-            const f32 scale = radius / hypotf(x - lastX, y - lastY);
-            const f32 ox = (lastY - y) * scale, oy = (x - lastX) * scale;
-            const f32 xyuv[] = {lastX + ox, lastY + oy, 0, 0, lastX - ox, lastY - oy, 0, 0, x + ox, y + oy, 0, 0,
-                                x + ox, y + oy, 0, 0, lastX - ox, lastY - oy, 0, 0, x - ox, y - oy, 0, 0};
-            const u32 colours[6] = {colour, colour, colour, colour, colour, colour};
-            port_DrawMinimap(-1, 0, 0, NULL, 0, xyuv, colours, 6);
+            DrawRouteSegment(lastX, lastY, x, y, radius, colour);
         }
         else
         {
@@ -1226,6 +1412,7 @@ void Update()
     {
         PortExplored::Mark(ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), BlocksAcross(pSprite));
     }
+    TrackTakeoff(pSprite ? NavigationPed()->get_car() : nullptr);
     Step();
     StepScreen();
     Hud_Arrow& arrow = *WaypointArrow();

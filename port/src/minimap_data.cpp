@@ -2,10 +2,13 @@
 // the gangs' territories and colours, the districts' names, and the waypoint.
 #include "minimap.hpp"
 #include "minimap_internal.hpp"
-#include "gps_flights.hpp"
+#include "map_navigation.hpp"
 #include "retry.hpp"
 #if defined(GTA2_PORT_SDL)
 #include "token_gps.hpp"
+#include "token_driver.hpp"
+#include <cstdlib>
+#include "input_bits.hpp"
 #include "wang_cars.hpp"
 #include "autosave.hpp"
 #include "Car.hpp"
@@ -346,13 +349,13 @@ void AddRoads(s32 x, s32 y, bool residential)
         };
         // A fence can occupy an otherwise empty tile along a jump.
         const auto tile = pBlock->mLid & block_face::tile_idx_mask;
-        const bool water = RoadMap::IsDeepWater(gGtx_0x106C->IsWaterTile(tile), tile, residential);
+        const bool water = IsDeepWater(gGtx_0x106C->IsWaterTile(tile), tile, residential);
         // Match Map_0x370::FindRailwayAtCoord on this level only. Some
         // tracks have ordinary lids, and some live rails have no arrows.
         const bool railway = GET_BLOCK_TYPE(pBlock->mSlopeType) == FIELD && (pBlock->mArrows & block_arrow::green_mask);
         if (railway || gGtx_0x106C->IsElectrifiedFloorType(tile))
         {
-            sRoads.BlockTrack(x, y, z, wallMask(*pBlock));
+            sRoads.BlockTrack(x, y, z, wallMask(*pBlock), railway);
             continue;
         }
         sRoads.SetFaces(x, y, z, wallMask(*pBlock), water);
@@ -1042,6 +1045,68 @@ const Sprite* PlayerSprite()
     return ped && (ped->get_car() || ped->mGameObject) ? ped->GetSprite() : nullptr;
 }
 
+static TokenDriver sDriver;
+
+bool TokenMove(float& x, float& y)
+{
+    x = sDriver.x;
+    y = sDriver.y;
+    return sDriver.enabled && sDriver.Moving();
+}
+
+u32 TokenControls(u32 input, bool toggle)
+{
+    sDriver.ClearInput();
+    if (toggle && sBuilt)
+    {
+        const bool start = !sDriver.enabled;
+        sDriver = {};
+        sDriver.enabled = start && (TrackingTokens() || ToggleTokens());
+        if (const char* limit = std::getenv("GTA2_TOKEN_LIMIT"))
+            sDriver.stopAt = TokensCollected() + std::clamp(std::atoi(limit), 1, 50);
+    }
+    if (!sDriver.enabled)
+        return input;
+    if ((input & (input_bit::Forward | input_bit::Backward | input_bit::Left | input_bit::Right |
+                  input_bit::Attack | input_bit::HandbrakeJump | input_bit::EnterExit)) || !TrackingTokens())
+    {
+        sDriver = {};
+        return input;
+    }
+    if (sDriver.stopAt && TokensCollected() >= sDriver.stopAt)
+    {
+        sDriver = {};
+        ToggleTokens();
+        return input;
+    }
+    const Sprite* sprite = ReadySprite();
+    if (!sprite || !sWaypoint || !sRoads.Targets(sWaypointX, sWaypointY, sWaypointZ) ||
+        !gScriptManager || gScriptManager->IsOnMission() || gScriptManager->IsKillFrenzyActive())
+        return input;
+    const Ped* ped = NavigationPed();
+    Car* car = ped->get_car();
+    if (!car && sRoads.NeedsCarJump())
+    {
+        if (ped->IsPedGoingToEnterCar())
+            return input;
+        if (Car* nearby = gCarManager_6C->GetNearestFrontVehicle(ped->mGameObject->mSpritePtr, 3u))
+            if (!nearby->IsTrainModel())
+                return input | input_bit::EnterExit;
+    }
+    sDriver.Follow(sRoads, ToF(sprite->mXy.x), ToF(sprite->mXy.y), sWaypointX, sWaypointY, car != nullptr);
+    if (!sDriver.Moving())
+        return input;
+    if (!car)
+        return input | input_bit::Forward | (sDriver.jump ? input_bit::HandbrakeJump : 0);
+    if (sRoads.AtParking())
+        return input | (car->GetCarLinearSpeed().mValue < 0x200 ? input_bit::EnterExit : input_bit::HandbrakeJump);
+    const int angle = Fix16::atan2_fixed(Fix16(sDriver.y), Fix16(sDriver.x)).rValue;
+    const int turn = (angle - sprite->mRotation.rValue + 2160) % 1440 - 720;
+    if (abs(turn) > 18)
+        input |= turn > 0 ? input_bit::Left : input_bit::Right;
+    return input | (abs(turn) > 160 && ToF(car->GetCarLinearSpeed()) > .11f ? input_bit::HandbrakeJump : input_bit::Forward);
+}
+
 static TokenGPS::Origin GPSOrigin(const Sprite& sprite)
 {
     const Ped* ped = NavigationPed();
@@ -1088,7 +1153,9 @@ static void UpdateHunt(const Sprite& player)
     {
         sGPS.CancelHunt();
         sWaypoint = false;
-        sHuntTarget = -1;
+        // Missions suspend token tracking without releasing the pickup.
+        if (cars || finished)
+            sHuntTarget = -1;
         if (finished)
             sHunt = Hunt::None;
         return;
@@ -1120,9 +1187,19 @@ static void UpdateHunt(const Sprite& player)
         sWaypoint = true;
         return;
     }
-    if (available(sHuntTarget, sWaypointX, sWaypointY, sWaypointZ) &&
-        sRoads.Advance(from.x, from.y, from.z, from.car, from.health))
-        return;
+    if (sWaypoint && available(sHuntTarget, sWaypointX, sWaypointY, sWaypointZ))
+    {
+        if (sRoads.Advance(from.x, from.y, from.z, from.car, from.health))
+            return;
+        if (!cars)
+        {
+            // Replan to the same pickup without scanning the object pool.
+            sGPS.Start(sRoads, from, {{sHuntTarget, sWaypointX, sWaypointY, sWaypointZ}});
+            return;
+        }
+    }
+    else if (!cars)
+        sWaypoint = false;
     if (sGPS.Busy())
         return;
 
@@ -1155,6 +1232,12 @@ static void UpdateHunt(const Sprite& player)
     }
     if (!tokens.empty())
     {
+        if (!cars)
+        {
+            const auto target = TokenGPS::SelectToken(from, tokens, sHuntTarget);
+            sHuntTarget = target.id;
+            tokens.assign(1, target);
+        }
         sGPS.Start(sRoads, from, std::move(tokens));
         return;
     }
@@ -1414,11 +1497,7 @@ void Step()
         --sTokenNoticeTicks;
     const int collected = gGameSession.get_secret_tokens_collected();
     if (collected > sLastCollected)
-    {
         sTokenNoticeTicks = 75;
-        if (collected == 50)
-            PortAutosave::CollectionFinished(false);
-    }
     sLastCollected = collected;
     if (sWangNoticeTicks > 0)
         --sWangNoticeTicks;
@@ -1427,7 +1506,7 @@ void Step()
     {
         sWangNoticeTicks = 75;
         if (wangCount == PortWangCars::Count)
-            PortAutosave::CollectionFinished(true);
+            PortAutosave::WangCarsFinished();
     }
     sLastWangCount = wangCount;
     if (sFrenzyNoticeTicks > 0)
@@ -1625,6 +1704,7 @@ void Reset()
 #if defined(GTA2_PORT_SDL)
     // A new level: nothing of the last one's is kept, its gangs' pointers least of all.
     sBuilt = false;
+    sDriver = {};
     sLastCollected = gGameSession.get_secret_tokens_collected();
     sTokenNoticeTicks = 0;
     sWangNoticeTicks = 0;

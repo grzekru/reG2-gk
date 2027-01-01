@@ -7,6 +7,7 @@
 #include "char_b4_state_more.hpp"
 #include "../port/src/saves.hpp"
 #include "../port/src/twin_stick.hpp"
+#include "../port/src/minimap.hpp"
 #include "../port/src/player_looks.hpp"
 #endif
 #include "car_shop_type.hpp"
@@ -1299,6 +1300,13 @@ MATCH_FUNC(0x566520)
 void Player::CharacterControls()
 {
     s32 input = this->mInputs;
+#if defined(GTA2_PORT_SDL)
+    if (gGame_0x40 && this == gGame_0x40->mLocalPlayer && !bStartNetworkGame && !PortSaves::Replaying())
+    {
+        const bool toggle = (input & input_bit::KeyDown) && ((input >> input_bit::KeyShift) & input_bit::KeyMask) == DIK_F5;
+        input = PortMinimap::TokenControls(input, toggle);
+    }
+#endif
 
     // up arrow
     bool forwardGas = (input & input_bit::Forward) == input_bit::Forward;

@@ -35,6 +35,24 @@ int main()
         return false;
     };
 
+    // Token tracking chooses by map distance, even for a long detour.
+    auto target = TokenGPS::SelectToken(from, {far, near}, -1);
+    assert(target.id == near.id);
+    gps.Start(map, from, {target});
+    assert(finish() && result->route.DrivingSteps() == 12);
+    // Passing the other token, changing vehicles and collecting it early
+    // must all preserve the original target.
+    const TokenGPS::Origin moved{1.5f, .5f, 1, false, 100};
+    target = TokenGPS::SelectToken(moved, {far, near}, target.id);
+    assert(target.id == near.id);
+    gps.Start(map, moved, {target});
+    assert(finish() && result->token.id == near.id);
+    assert(TokenGPS::SelectToken(moved, {near}, target.id).id == near.id);
+    assert(TokenGPS::SelectToken(moved, {far}, target.id).id == far.id);
+    assert(TokenGPS::SelectToken(moved, {}, target.id).id == -1);
+    assert(TokenGPS::SelectToken(from, {near, roof}, -1).id == roof.id);
+
+    // Multi-target route comparison remains available to Wang Cars.
     map.Route(4.5f, .5f, 1, 6.5f, .5f, 1, true, 100);
     const auto previous = map.Path();
     gps.Start(map, from, {roof, near, far});

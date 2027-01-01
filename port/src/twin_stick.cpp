@@ -1,4 +1,5 @@
 #include "twin_stick.hpp"
+#include "minimap.hpp"
 #include "Camera.hpp"
 #include "Car.hpp"
 #include "Frontend.hpp"
@@ -170,10 +171,15 @@ bool ChaseStrafe()
 #endif
 }
 
-// Only mouse steering in chase view borrows twin-stick walking in Classic.
+// Chase steering and automatic token runs use world-space walking in Classic.
 Ped* WalkingPed()
 {
-    Ped* pPed = ChaseStrafe() ? ControlledPed() : PlayerPed();
+    bool direct = ChaseStrafe();
+#if defined(GTA2_PORT_SDL)
+    float x, y;
+    direct = direct || PortMinimap::TokenMove(x, y);
+#endif
+    Ped* pPed = direct ? ControlledPed() : PlayerPed();
     return pPed && pPed->mGameObject && !pPed->get_car() ? pPed : NULL;
 }
 
@@ -677,10 +683,12 @@ void PedControls(Player* pPlayer, Ped* pPed)
     sMouseTurn = static_cast<s32>(floorf(units + 0.5f));
     sTurnRemainder = units - sMouseTurn;
     const bool twin = PortSettings::TwinStick();
-    const bool strafe = ChaseStrafe();
+    float autoX, autoY;
+    const bool automatic = PortMinimap::TokenMove(autoX, autoY);
+    const bool strafe = !automatic && ChaseStrafe();
     static bool held;
     static s32 basis, previous;
-    if (!twin && !strafe)
+    if (!twin && !strafe && !automatic)
     {
         held = false;
         return;
@@ -691,9 +699,15 @@ void PedControls(Player* pPlayer, Ped* pPed)
     sMouse = twin && port_TwinStickInput(&mx, &my, &ax, &ay);
     mx += pPlayer->mNowRightPressed - pPlayer->mNowLeftPressed;
     my += pPlayer->mNowDownPressed - pPlayer->mNowForwardPressed;
+    if (automatic)
+    {
+        mx = autoX;
+        my = autoY;
+        sMouseTurn = 0;
+    }
     const bool moving = mx * mx + my * my > 0.01f;
     s32 move = moving ? Angle(mx, my) : 0;
-    if (relative || !twin)
+    if (automatic || relative || !twin)
     {
         sMouse = false;
         sAimSteps = 0;
@@ -705,7 +719,7 @@ void PedControls(Player* pPlayer, Ped* pPed)
     const s32 rotation = pChar->mRotation.rValue;
     // A held twin-stick direction stays fixed in the world while the camera
     // turns to follow it. A new direction starts relative to the screen.
-    if (!strafe && PortView::Chasing() && moving)
+    if (!automatic && !strafe && PortView::Chasing() && moving)
     {
         if (!held || aiming || abs(Diff(move, previous)) > 90)
             basis = PortView::HeadingOffset();

@@ -1,12 +1,148 @@
-#include "../src/gps_flights.hpp"
+#include "../src/map_navigation.hpp"
+#include "../src/traffic_models.hpp"
 #include <cassert>
 
 int main()
 {
+    // A district change leaves old entries past the current spawn counts.
+    // Neither those models nor a script-suppressed car can be recommended.
+    const int good[] = {50, 50, 46, 19, 83};
+    const int average[] = {18};
+    PortTraffic::TrafficModels traffic;
+    traffic.Add(good, 3, 46);
+    traffic.Add(average, 1, 46);
+    assert(traffic.available.count() == 2 && traffic.available[50] && traffic.available[18]);
+    assert(!traffic.available[19] && !traffic.available[83] && !traffic.available[46]);
+    PortTraffic::TrafficModels other;
+    other.Add(good, 5, -1);
+    assert(other.available[19] && other.available[83] && !other.available[18]);
+
+    // Check the speed threshold against the flight model on flat and
+    // sloped takeoffs, varying the gap and elevation independently.
+    const auto minimum = [](float span, float slope, float drop) {
+        PortMinimap::JumpLeg leg{1, 0, span, slope, drop, false};
+        const float v = RequiredJumpSpeed(leg);
+        assert(std::isfinite(v) && SimulateJump(leg, v).distance >= span);
+        assert(SimulateJump(leg, v - .0001f).distance < span);
+        return v;
+    };
+    assert(minimum(7, .5f, 1) < minimum(7, .125f, 1));
+    assert(minimum(7, .5f, 1) < minimum(9, .5f, 1));
+    assert(minimum(7, .5f, 1) < minimum(7, .5f, -1));
+    assert(minimum(6, 0, 3) < minimum(6, 0, 2));
+    assert(!std::isfinite(PortMinimap::RequiredJumpSpeed({1, 0, 3, 0, -1, false})));
+
+    // A flat takeoff above a lower roof, followed by a short ramp.
+    // The second gap needs the speed carried from the first landing.
+    const PortMinimap::JumpCar shark{17 * 1.155f, .23f, .36f, 1, .5f, .6f, 1, .125f, .22f, false};
+    const PortMinimap::JumpCar gt{14.5f * 1.155f, .175f, .45f, 1.25f, .55f, .725f, 1, .225f, .35f, true};
+    std::vector<PortMinimap::JumpLeg> legs{{4, 3.5f, 6.5f, 0, 3, false}, {1, 3.f, 7.5f, .5f, 1, true}};
+    assert(EstimateJumps(legs, 8, shark).failed == 1);
+    assert(!EstimateJumps(legs, 8, gt).failed);
+    assert(!EstimateJumps(legs, 4, gt).failed);
+    legs[1].continuous = false;
+    assert(EstimateJumps(legs, 8, gt).failed == 2);
+    legs[1].continuous = true;
+    legs[0].run = 6.5f;
+    assert(EstimateJumps(legs, 8, shark).failed == 2);
+    assert(EstimateJumps(legs, 4, shark).failed == 1);
+    assert(!EstimateJumps(legs, 1, shark).failed);
+    assert(!EstimateJumps(legs, 8, gt).failed);
+
     PortMinimap::RoadMap map;
     auto length = [&](int x, int y, int z, int tx, int ty, int tz, bool car = false) {
         return map.Route(x + .5f, y + .5f, z, tx + .5f, ty + .5f, tz, car).size();
     };
+    // Industrial: a patrol car clears the near edge. The token is one
+    // row behind the landing and must not extend the required flight.
+    const PortMinimap::JumpCar patrol{14.5f * 1.155f, .15f, .415f, 1.25f, .55f, .68f, 1, .18f, .29f, true};
+    map.Reset();
+    map.Add(88, 184, 5, false);
+    map.Add(87, 184, 6, false, 8, 0, .25f, -.5f);
+    map.Add(86, 184, 6, false, 8, 0, .75f, -.5f);
+    map.Add(85, 184, 6, false);
+    for (int x = 78; x <= 83; ++x)
+        map.Add(x, 184, 1);
+    map.Add(78, 184, 3, false);
+    map.Add(78, 185, 3, false);
+    PortMinimap::LoadCityFlights(map, "data\\bil.scr");
+    length(88, 184, 6, 78, 185, 4, true);
+    assert(!map.IsPartial() && map.CarJumpsLeft() == 1);
+    assert(map.JumpPlan()[0].span == 6.5f);
+    const auto* jump = map.NextJump();
+    assert(jump && std::abs(jump->required * 30 - 6.9745f) < .001f);
+    // Measured first airborne ticks heading west. Sideways and reverse
+    // velocity cannot substitute for speed towards the roof.
+    assert(jump->FastEnough(-7.189f / 30, 0));
+    assert(!jump->FastEnough(-5.991f / 30, .3f));
+    assert(!jump->FastEnough(.3f, 0));
+    assert(!EstimateJumps(map.JumpPlan(), map.Path().size(), patrol).failed);
+    assert(EstimateJumps(map.JumpPlan(), map.Path().size(), shark).failed == 1);
+
+    // Checkpoints deeper on the same roof need the same flight. A
+    // detached platform at the same height is not part of that roof.
+    for (int goal : {10, 12})
+    {
+        map.Reset();
+        for (int x = 0; x <= 3; ++x)
+            map.Add(x, 0, 6, false);
+        map.Add(8, 0, 3, false);
+        for (int x = 10; x <= 12; ++x)
+            map.Add(x, 0, 3, false);
+        map.AddFlight(0, 0, 7, 3, goal, 4);
+        length(0, 0, 7, goal, 0, 4, true);
+        assert(!map.IsPartial() && map.CarJumpsLeft() == 1);
+        assert(map.JumpPlan()[0].span == 6.5f);
+        assert(!EstimateJumps(map.JumpPlan(), map.Path().size(), patrol).failed);
+        assert(map.At(map.Path().back()).x == goal);
+    }
+
+    // A coordinate arrow floats above a courtyard. Keep the requested
+    // level inside a multi-storey space or above an obstruction.
+    map.Reset();
+    map.Add(4, 6, 2, false);
+    assert(map.ArrowHeight(4, 6, 4) == 3);
+    assert(map.ArrowHeight(4, 6, 5) == 5);
+    assert(map.ArrowHeight(4, 6, -1) == -1);
+    map.SetFaces(4, 6, 3, 1);
+    assert(map.ArrowHeight(4, 6, 4) == 4);
+    map.SetFaces(4, 6, 3, 0);
+    map.Add(4, 6, 5, false);
+    assert(map.ArrowHeight(4, 6, 4) == 4);
+
+    // Continue an eastbound landing across an isolated rail and a shallow
+    // ramp. The car clears a parapet but needs room to land beyond it.
+    for (int obstacle : {0, 1, 2, 3, 4})
+    {
+        map.Reset();
+        for (int x = 0; x <= 2; ++x)
+            map.Add(x, 8, 2, false);
+        map.Add(8, 8, 2, false);
+        map.Add(9, 8, 1);
+        map.BlockTrack(9, 8, 2, 15, obstacle == 1);
+        for (int x = 10; x < 18; ++x)
+            map.Add(x, 8, 2, false);
+        for (int x = 18; x < 26; ++x)
+            map.Add(x, 8, 3, false, 0, 0, (x - 18 + .5f) / 8, .125f);
+        map.Add(30, 8, 3, false);
+        for (int x = 31; x <= (obstacle == 2 ? 33 : 35); ++x)
+            map.Add(x, 8, 1, false);
+        if (obstacle == 3) map.SetFaces(30, 8, 4, 1);
+        if (obstacle == 4) map.SetFaces(9, 8, 3, 2);
+        map.AddFlight(0, 8, 3, 2, 8, 3);
+        map.ExtendFlights();
+        length(0, 8, 3, 32, 8, 2, true);
+        assert(map.IsPartial() == (obstacle != 0));
+        if (!obstacle)
+        {
+            assert(map.CarJumpsLeft() == 2);
+            length(9, 8, 3, 33, 8, 2, true);
+            assert(!map.IsPartial() && map.CarJumpsLeft() == 1);
+            length(9, 8, 2, 33, 8, 2, true);
+            assert(map.IsPartial());
+        }
+    }
+
     map.Reset();
     assert(length(0, 0, 1, 1, 1, -1) == 0);
     map.Add(0, 0, 0);
@@ -54,6 +190,59 @@ int main()
         assert(length(0, 0, 1, 2, 0, -1, true) == 5);
         assert(length(0, 0, 1, 2, 0, -1) == (wall ? 4u : 3u));
     }
+    // Jump from one crate to the next, then clear the low railing.
+    // The same railing extended to flight height must still block it.
+    for (bool tall : {false, true})
+    {
+        map.Reset();
+        for (int x : {238, 239, 241})
+        {
+            map.Add(x, 220, 3, false);
+            map.SetFaces(x, 220, 3, 15);
+        }
+        map.Add(240, 220, 2, false);
+        map.Add(241, 219, 2, false);
+        map.Add(241, 218, 2, false, 10);
+        map.SetFaces(241, 218, 3, 10);
+        if (tall)
+            map.SetFaces(241, 218, 4, 8);
+        map.Add(241, 217, 2, false);
+        length(238, 220, 4, 241, 217, 3);
+        assert(map.IsPartial() == tall);
+        if (!tall)
+        {
+            const auto& route = map.Path();
+            assert(route.size() == 5);
+            for (int i : {1, 2})
+            {
+                const auto& a = map.At(route[i]);
+                const auto& b = map.At(route[i + 1]);
+                assert(map.IsJump(a, b) && map.StreetArrowCount(a, b, true) == 1);
+            }
+        }
+    }
+
+    // Recalculate on either live rail without snapping to the street.
+    map.Reset();
+    for (int x = 241; x <= 244; ++x)
+    {
+        map.Add(x, 231, 1);
+        if (x == 242 || x == 243)
+            map.BlockTrack(x, 231, 2, 0);
+        else
+            map.Add(x, 231, 2, false);
+    }
+    for (int x : {244, 243, 242})
+    {
+        const int bank = x == 243 ? 244 : 241;
+        assert(length(x, 231, 3, bank, 231, 3) == 2 && !map.IsPartial());
+        const auto& a = map.At(map.Path().front());
+        const auto& b = map.At(map.Path().back());
+        assert(a.height == 3 && a.x == x && !map.IsJump(a, b));
+        assert(map.StreetArrowCount(a, b, false) == std::abs(x - bank));
+    }
+    assert(length(243, 231, 2, 241, 231, 2) == 3 && !map.IsPartial());
+
     // Rails are crossed on foot, never used as parking or jump targets.
     // Keep the street below and the footbridge above at the same XY.
     for (bool car : {false, true})
@@ -293,6 +482,49 @@ int main()
             assert(length(159, 131, 6, 160, 129, 4) == 10);
     }
 
+    // Industrial. Drop south onto the boxes beside the tracks, then
+    // north from the second roof. A fence above either lip blocks it.
+    for (int dy : {-1, 1})
+    for (bool fence : {false, true})
+    for (bool upper : {false, true})
+    {
+        map.Reset();
+        const unsigned wall = dy > 0 ? 8u : 4u;
+        const float centre = upper ? .75f : .25f;
+        map.SetFaces(34, 56, 4, wall);
+        map.SetFaces(34, 56, 5, fence ? wall : 0);
+        map.Add(34, 56, 4, false, wall, 0, centre, -.5f * dy);
+        for (int i = 1; i <= 3; ++i)
+            map.Add(34, 56 + i * dy, 3, false);
+        length(34, 56, 4, 34, 56 + 3 * dy, 4);
+        assert(map.IsPartial() == (fence || !upper));
+        length(34, 56 + 3 * dy, 4, 34, 56, 5);
+        assert(map.IsPartial());
+    }
+
+    // Industrial docks. Jump west from the side of the rising walkway
+    // directly onto the roof. Only the supporting wall ends below the jump.
+    for (int obstacle = 0; obstacle < 5; ++obstacle)
+    {
+        map.Reset();
+        map.SetFaces(124, 185, 4, 1);
+        map.SetFaces(122, 185, 4, 10);
+        if (obstacle == 1) map.SetFaces(124, 185, 5, 1);
+        if (obstacle == 2) map.SetFaces(123, 185, 5, 2);
+        if (obstacle == 3) map.SetFaces(122, 185, 5, 2);
+        map.Add(124, 185, 4, false, 1, 0, obstacle == 4 ? .25f : .75f, 0, .5f);
+        map.Add(123, 185, 1, false);
+        map.Add(122, 185, 4, false);
+        map.Add(121, 185, 4, false);
+        const auto& walk = map.Route(124.5063f, 185.0797f, 4.5397f, 121.5f, 185.5f, 5, false, 100);
+        assert(map.IsPartial() == (obstacle != 0));
+        if (!obstacle)
+        {
+            assert(walk.size() == 3 && !map.NeedsCarJump());
+            assert(map.At(walk[1]).x == 122 && map.IsJump(map.At(walk[0]), map.At(walk[1])));
+        }
+    }
+
     // Downtown token 23. One empty tile separates the high roof from
     // the landing. Drivers must get out to jump. The opposite climb is impossible.
     for (bool fence : {false, true})
@@ -439,6 +671,47 @@ int main()
         assert(!map.IsPartial() && map.CarJumpsLeft() == 2);
     }
 
+    // A single pavement tile on the run-up costs eight like normal driving.
+    // The four-point detour wins unless blocked or the whole run-up is road.
+    for (bool paved : {false, true})
+    for (bool blocked : {false, true})
+    {
+        map.Reset();
+        map.Add(0, 0, 0);
+        for (int x = 1; x <= 4; ++x)
+            map.Add(x, 0, 0, paved || x != 3);
+        map.Add(5, 0, 1, true, 0, 0, .25f, .5f);
+        map.Add(6, 0, 1, true, 0, 0, .75f, .5f);
+        map.Add(10, 0, 0);
+        for (int x = 0; x <= 10; ++x)
+            map.Add(x, 1, 0, true, blocked && x == 8 ? 2 : 0);
+        map.AddFlight(0, 0, 1, 6, 10, 1);
+        length(0, 0, 1, 10, 0, 1, true);
+        assert(!map.IsPartial() && map.NeedsCarJump() == (paved || blocked));
+        if (!paved && !blocked)
+            assert(map.Remaining(.5f, .5f, 1) == 12);
+    }
+
+    // Two ramp jumps save less than one block over the diagonal approach.
+    // No launch surcharge, regardless of the landing height. The HUD
+    // still reports physical distance for the whole run.
+    for (bool lower : {false, true})
+    {
+        map.Reset();
+        const float goal = lower ? 2.f : 3.f;
+        map.Add(0, 0, 1, true, 0, 0, .75f, .5f);
+        map.Add(1, 1, 1, true, 0, 0, .75f, .5f);
+        map.Add(4, 0, 2, true, 0, 0, .75f, .5f);
+        map.Add(8, 0, int(goal) - 1);
+        map.AddRun({{0, 0, 1.75f}, {1, 1, 1.75f}, {8, 0, goal}});
+        map.AddRun({{0, 0, 1.75f}, {4, 0, 2.75f}, {8, 0, goal}});
+        const auto& route = map.Route(.5f, .5f, 1.75f, 8.5f, .5f, goal, true);
+        assert(!map.IsPartial() && route.size() == 3);
+        assert(map.CarJumpsLeft() == 2);
+        const double distance = std::sqrt(17.) + std::hypot(4., goal - 2.75);
+        assert(std::abs(map.Remaining(.5f, .5f, 1.75f) - distance) < .001);
+    }
+
     // Cars can roll off every level, including the top of the map.
     // A blocked landing must not expose a road hidden underneath.
     for (int depth = 3; depth <= 7; ++depth)
@@ -468,14 +741,27 @@ int main()
         return map.Route(.5f, .5f, 6, 2.5f, .5f, 2, car, health).size();
     };
     assert(descend(100, true) == 3 && map.AtParking() && !map.NeedsCarJump());
-    assert(descend(64, true) == 1 && map.IsPartial());
-    assert(descend(65, true) == 3 && map.AtParking());
+    assert(descend(64, true) == 1 && map.LimitedByHealth());
+    assert(!map.AtParking() && !map.NeedsCarJump());
+    assert(descend(65, true) == 3 && map.AtParking() && !map.LimitedByHealth());
     assert(descend(65) == 3);
-    assert(descend(64) == 2);
+    assert(descend(64) == 2 && map.LimitedByHealth());
     assert(descend(33) == 2);
-    assert(descend(32) == 1);
+    assert(descend(32) == 1 && map.LimitedByHealth());
+    PortMinimap::RoadMap published = map;
+    published.TakeRoute(map);
+    assert(published.LimitedByHealth() && published.Advance(.5f, .5f, 6, false, 32));
+    assert(!published.Advance(.5f, .5f, 6, false, 33));
     assert(map.DamagingDrop(map.At(0), map.At(1)));
     assert(length(2, 0, 2, 0, 0, 6) == 1);
+
+    // A disconnected target remains unreachable even with full health.
+    map.Reset();
+    map.Add(0, 0, 5, false);
+    map.Add(1, 0, 3, false);
+    map.Add(9, 0, 3, false);
+    map.Route(.5f, .5f, 6, 9.5f, .5f, 4, false, 10);
+    assert(map.IsPartial() && !map.LimitedByHealth());
 
     // Reject lethal drops, fences at intermediate height and unsafe ground.
     for (int type = 0; type < 3; ++type)
@@ -490,24 +776,45 @@ int main()
         assert(map.Route(.5f, .5f, 6, 1.5f, .5f, 4, false, 100).size() == 1);
     }
 
-    // Take the shorter drop when it leaves at least one HP.
+    // Prefer two safe drops even with enough health for the shortcut.
     map.Reset();
     map.Add(0, 0, 4, false);
     map.Add(1, 0, 2, false);
     map.Add(0, 1, 3, false);
     map.Add(1, 1, 3, false);
-    assert(map.Route(.5f, .5f, 5, 1.5f, .5f, 3, false, 33).size() == 2);
+    assert(map.Route(.5f, .5f, 5, 1.5f, .5f, 3, false, 33).size() == 3);
     const auto& safe = map.Route(.5f, .5f, 5, 1.5f, .5f, 3, false, 32);
     assert(safe.size() == 3);
     for (size_t i = 1; i < safe.size(); ++i)
         assert(!map.DamagingDrop(map.At(safe[i-1]), map.At(safe[i])));
 
-    // Both routes meet at the same ledge. Save the only affordable
-    // damaging drop for the last step, unless both are survivable.
+    // Both routes meet at the same ledge. Only the last drop
+    // should cost health, even when both are survivable.
     map.Add(2, 0, 0, false);
     const auto& detour = map.Route(.5f, .5f, 5, 2.5f, .5f, 1, false, 64);
     assert(detour.size() == 4 && map.At(detour.back()).height == 1);
-    assert(map.Route(.5f, .5f, 5, 2.5f, .5f, 1, false, 65).size() == 3);
+    assert(map.Route(.5f, .5f, 5, 2.5f, .5f, 1, false, 65).size() == 4);
+
+    // Five extra blocks cannot justify a long detour, unless the fall is lethal.
+    for (bool car : {false, true})
+    {
+        map.Reset();
+        for (int x = 1; x <= 100; ++x)
+        {
+            map.Add(x, 10, 4);
+            map.Add(x, 11, 2, false);
+        }
+        map.Add(101, 10, 3, false);
+        map.Add(101, 11, 3, false);
+        const auto& direct = map.Route(1.5f, 10.5f, 5, 1.5f, 11.5f, 3, car, 100);
+        assert(!map.IsPartial() && direct.size() == 2);
+        assert(map.DamagingDrop(map.At(direct.front()), map.At(direct.back())));
+        assert(std::abs(map.Remaining(1.5f, 10.5f, 5) - std::sqrt(5.f)) < .001f);
+        const auto& detourLowHP = map.Route(1.5f, 10.5f, 5, 1.5f, 11.5f, 3, car, 32);
+        assert(!map.IsPartial() && detourLowHP.size() > 190);
+        for (size_t i = 1; i < detourLowHP.size(); ++i)
+            assert(!map.DamagingDrop(map.At(detourLowHP[i - 1]), map.At(detourLowHP[i])));
+    }
 
     // A two-block detour avoids three jumps. One jump still beats the detour.
     for (int end : {2, 6})
@@ -588,13 +895,13 @@ int main()
 
     // Residential, Wang Car 4. The road directly north of the car runs
     // above the tunnel. A route must enter from the east and pass below it.
-    assert(PortMinimap::RoadMap::IsDeepWater(true, 608, true));
-    assert(PortMinimap::RoadMap::IsDeepWater(true, 670, false));
+    assert(PortMinimap::IsDeepWater(true, 608, true));
+    assert(PortMinimap::IsDeepWater(true, 670, false));
     for (bool car : {true, false})
     {
         map.Reset();
         const auto sewer = [&](int x, int y, int tile) {
-            const bool blocked = PortMinimap::RoadMap::IsDeepWater(tile != 0, tile, true);
+            const bool blocked = PortMinimap::IsDeepWater(tile != 0, tile, true);
             map.SetFaces(x, y, 0, 0, blocked);
             if (!blocked)
                 map.Add(x, y, 0, false);
@@ -631,10 +938,9 @@ int main()
         }));
     }
 
-    // Residential token 8. The long detour ends in a pedestrian gap.
-    // The short approach clears the barrier below the bridge and
-    // beats the long detour even when the street is continuous.
-    // Even the shorter detour loses once the flat jump surcharge is removed.
+    // Residential token 8. Three off-road approach tiles make the short
+    // street detour cheaper. Keep the jump if the street is interrupted
+    // by a pedestrian gap or the detour is long.
     for (int crossing : {14, 58})
     for (bool gap : {true, false})
     {
@@ -654,9 +960,10 @@ int main()
             map.Add(64, y, 4);
         PortMinimap::LoadCityFlights(map, "data\\ste.scr");
         const auto& route = map.Route(63.5f, 51.5f, 2, 64.5f, 61.5f, 2, true, 100);
-        assert(!map.IsPartial() && map.NeedsCarJump());
-        assert(map.ShortRunAhead());
-        assert(route.size() == 6);
+        const bool jump = gap || crossing == 14;
+        assert(!map.IsPartial() && map.NeedsCarJump() == jump);
+        assert(map.ShortRunAhead() == jump);
+        assert(route.size() == (jump ? 6 : 22));
         assert(map.At(route.back()).height == 2);
         assert(length(63, 51, 2, 64, 61, 2) >= (crossing == 14 ? 100 : 20) && !map.NeedsCarJump());
     }
@@ -780,6 +1087,51 @@ int main()
         assert(map.CarJumpsLeft() == (blocked ? 0 : 2));
     }
 
+    // Industrial docks. Leave the island westbound, cross south from
+    // a flat lip and return on a diagonal approach to the upper crates.
+    for (bool blocked : {false, true})
+    {
+        map.Reset();
+        map.Add(95, 2, 1, false);
+        for (int x = 93; x <= 101; ++x)
+            map.Add(x, 3, 1, false);
+        for (int x = 91; x <= 92; ++x)
+            map.Add(x, 3, 2, false, 0, 0, x == 91 ? .75f : .25f, -.5f);
+        for (int x = 77; x <= 84; ++x)
+            map.Add(x, 3, 1, false);
+        for (int y = 4; y <= 6; ++y)
+            map.Add(77, y, 1, false);
+        for (int y = 6; y <= 9; ++y)
+            map.Add(78, y, 1, false);
+        map.Add(78, 10, 2, false, 0, 0, .25f, 0, .5f);
+        map.Add(78, 11, 2, false, 0, 0, .75f, 0, .5f);
+        map.Add(78, 12, 2, false, blocked ? 8 : 0);
+        for (int y = 16; y <= 19; ++y)
+            map.Add(78, y, 1, false);
+        for (int x = 79; x <= 126; ++x)
+            map.Add(x, 19, 1);
+        for (int y = 6; y <= 18; ++y)
+            map.Add(126, y, 1);
+        for (int x = 119; x <= 130; ++x)
+            for (int y : {4, 5})
+                map.Add(x, y, 1, false);
+        for (int x = 115; x <= 118; ++x)
+            map.Add(x, 4, x < 117 ? 3 : 2, false, 8, 0, x % 2 ? .75f : .25f, -.5f);
+        for (int x = 102; x <= 104; ++x)
+            map.Add(x, 3, 2, false);
+        PortMinimap::LoadCityFlights(map, "data\\bil.scr");
+        const auto& quay = map.Route(95.8f, 2.37f, 2, 103.5f, 3.5f, 3, true, 100);
+        assert(map.IsPartial() == blocked);
+        if (!blocked)
+        {
+            assert(map.CarJumpsLeft() == 3);
+            const auto& legs = map.JumpPlan();
+            assert(legs[0].dirX == -1 && legs[1].dirY == 1 && legs[2].dirX < 0);
+            assert(legs[1].slope == 0 && legs[1].span == 3.5f && legs[1].drop == 1);
+            assert(!EstimateJumps(legs, quay.size(), patrol).failed);
+        }
+    }
+
     // Industrial. Both lanes have room for a short run-up only.
     for (int x : {34, 35})
     {
@@ -844,10 +1196,19 @@ int main()
             assert(map.CarJumpsLeft() == (obstacle ? 0 : 2));
             if (!obstacle)
             {
+                assert(map.JumpPlan().size() == 2 && map.JumpPlan()[1].continuous);
+                assert(map.NextJump() == &map.JumpPlan().front());
+                const float secondSpeed = map.JumpPlan()[1].required;
+                assert(secondSpeed > map.NextJump()->required);
+                const PortMinimap::JumpCar slow{16.5f * 1.155f, .152f, .245f, 1.25f, .55f, .68f, 1, .107f, .165f, false};
+                assert(EstimateJumps(map.JumpPlan(), route.size(), slow).failed == 2);
+                assert(!EstimateJumps(map.JumpPlan(), route.size(), gt).failed);
                 const auto& end = map.At(route.back());
                 assert(end.x == 52 && end.y == 202 && end.height == 5);
                 map.Route(68.5f, 204.5f, 4, 52.5f, 202.5f, 5, car);
                 assert(map.CarJumpsLeft() == 1);
+                assert(map.NextJump() && map.NextJump()->required == secondSpeed);
+                assert(EstimateJumps(map.JumpPlan(), map.Path().size(), slow).failed == 1);
             }
         }
         if (!obstacle)
@@ -929,6 +1290,7 @@ int main()
     map.AddFlight(0, 0, 2, 4, 20, 4, false, true);
     assert(length(0, 0, 2, 20, 0, 2) == 21 && !map.NeedsCarJump());
     assert(length(0, 0, 2, 20, 0, 4, true) == 6 && map.NeedsCarJump());
+    assert(map.JumpPlan()[0].span == 16);
     assert(length(12, 0, 6, 20, 0, 4, true) == 6 && !map.IsPartial());
     assert(length(20, 0, 2, 20, 0, 2) == 1);
 

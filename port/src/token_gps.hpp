@@ -105,6 +105,27 @@ class TokenGPS
     }
 
   public:
+    // Lock before the worker starts. Even a discarded route (e.g. a
+    // vehicle change during calculation) must not change the pickup.
+    static Token SelectToken(Origin from, const std::vector<Token>& remaining, int current)
+    {
+        Token selected{-1, 0, 0, 0};
+        float nearest = std::numeric_limits<float>::infinity();
+        for (const Token& token : remaining)
+        {
+            if (token.id == current)
+                return token;
+            const float dx = token.x - from.x, dy = token.y - from.y;
+            const float distance = dx * dx + dy * dy;
+            if (distance < nearest)
+            {
+                selected = token;
+                nearest = distance;
+            }
+        }
+        return selected;
+    }
+
     ~TokenGPS()
     {
         Cancel();

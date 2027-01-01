@@ -182,10 +182,21 @@ void Start()
     sFailedShown = 0;
 }
 
-void CollectionFinished(bool wangCars)
+void TokenCollected()
+{
+    // Pickups can happen in midair. Let AfterStep wait for a steady
+    // position, without the extra delay for end-of-mission messages.
+    if (!sPending && SafeState() && !PortMissions::Repeating() && !PortSaves::Replaying())
+    {
+        Schedule("GTA2 token collected");
+        sWaited = kWaitSteps;
+    }
+}
+
+void WangCarsFinished()
 {
     if (PortSettings::Autosave() && !PortMissions::Repeating() && !PortSaves::Replaying())
-        Schedule(wangCars ? "all Wang cars found" : "all GTA2 tokens collected");
+        Schedule("all Wang cars found");
 }
 
 void AfterStep()

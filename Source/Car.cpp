@@ -2,6 +2,7 @@
 #if defined(GTA2_PORT)
 // Port: TWIN STICK aims the roof gun (HandleUserInput).
 #include "../port/src/twin_stick.hpp"
+#include "../port/src/traffic_models.hpp"
 // Port: VIBRATION for the player's crashes (ApplyImpactDamage).
 #include "../port/src/rumble.hpp"
 // Port: BLOOD EFFECTS, washed off with the damage (RepairDamage).
@@ -628,6 +629,22 @@ void CarManager::DistributeCarsByRating()
     }
 }
 
+#if defined(GTA2_PORT)
+PortTraffic::TrafficModels PortTraffic::DistrictModels()
+{
+    TrafficModels models;
+    const int suppressed = gCarManager_6C->mSuppressedModel;
+    models.Add(gGoodCarModels.values, CarManager::sGoodCarModelsCount, suppressed);
+    models.Add(gAverageCarModels.values, CarManager::sAverageCarModelsCount, suppressed);
+    models.Add(gBadCarModels.values, CarManager::sBadCarModelsCount, suppressed);
+    // SelectTrafficCarModel also spawns patrol cars independently of the
+    // weighted civilian lists. Patrol counts vary during a pursuit.
+    if (gPolice_7B8 && gGtx_0x106C->does_car_exist(car_model_enum::COPCAR))
+        models.available.set(car_model_enum::COPCAR);
+    return models;
+}
+#endif
+
 MATCH_FUNC(0x444ab0)
 u32 CarManager::SelectTrafficCarModel(Player* pPlayer, gmp_zone_info* pZoneInfo, Fix16 density_scale, u16* pOutCategory)
 {
@@ -708,7 +725,7 @@ u32 CarManager::SelectTrafficCarModel(Player* pPlayer, gmp_zone_info* pZoneInfo,
                 {
                     if (value < badcar_ratio + goodcar_ratio + policecar_ratio)
                     {
-                        result = 12;
+                        result = car_model_enum::COPCAR;
                         *pOutCategory = k_traffic_police;
                     }
                     else

@@ -21,6 +21,10 @@ int TokenTotal();
 int TokensCollected();
 bool TrackingTokens();
 bool ToggleTokens();
+#if defined(GTA2_PORT_SDL)
+u32 TokenControls(u32 input, bool toggle);
+bool TokenMove(float& x, float& y);
+#endif
 
 int WangCarTotal();
 int WangCarsFound();

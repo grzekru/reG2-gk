@@ -4,6 +4,13 @@
 
 namespace PortMinimap
 {
+// The map is built before water animation starts. Residential tile 670
+// carries the water flag but is a traversable shallow sewer floor.
+inline bool IsDeepWater(bool water, int tile, bool residential)
+{
+    return water && !(residential && tile == 670);
+}
+
 // Additional approaches measured with accelerating cars in the
 // stock cities. Each link is available to any destination beyond it.
 // Start x/y/z, last supporting tile along the run, landing tile and height.
@@ -58,7 +65,15 @@ inline void LoadCityFlights(RoadMap& map, const char* script)
         // on takeoff to stop before the far wall (tested with a ZCX5).
         for (int x : {34, 35})
             map.AddFlight(x, 46, 3, 44, 37, 3, true, false, true);
-        map.AddFlight(125, 3, 2, 115, 104, 3);
+        // Quay. A patrol car from (130.5, 5.55), heading 1064/1440,
+        // clears the crates on the approach and lands on the far stack.
+        std::vector<RoadMap::Checkpoint> quay;
+        for (int x = 130; x >= 119; --x)
+            quay.push_back({x, x >= 123 ? 5 : 4, 2});
+        for (int x = 118; x >= 115; --x)
+            quay.push_back({x, 4, 2.25f + .5f * (118 - x)});
+        quay.push_back({104, 3, 3});
+        map.AddRun(quay);
         map.AddFlight(99, 3, 2, 91, 81, 2);
         map.AddFlight(181, 5, 2, 173, 165, 2);
         map.AddFlight(164, 9, 2, 154, 141, 2);
@@ -75,5 +90,6 @@ inline void LoadCityFlights(RoadMap& map, const char* script)
         for (int x = 69; x <= 71; ++x)
             map.AddFlight(x, 181, 2, 204, 217, 5, true);
     }
+    map.ExtendFlights();
 }
 }
