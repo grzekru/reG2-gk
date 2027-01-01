@@ -21,6 +21,22 @@ char returnFile[64];
 bool repeating;
 }
 
+bool ResetGangRespect()
+{
+    if (IsNetworkGame() || PortSaves::Replaying() || !gGangPool_CA8 || !gGame_0x40 || !gGame_0x40->mLocalPlayer)
+        return false;
+
+    const u8 player = gGame_0x40->mLocalPlayer->get_idx();
+    for (Gang& gang : gGangPool_CA8->mGangList)
+    {
+        if (!gang.mUsed)
+            continue;
+        gang.SetRespect(player, 0);
+        gang.mHasHighRespect = false;
+    }
+    return true;
+}
+
 bool Ready()
 {
     if (!gGangPool_CA8 || !gScriptManager || !gScriptManager->mbPreloadMissionScripts || !gScriptManager->mMissionFlag ||

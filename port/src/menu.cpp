@@ -92,6 +92,7 @@ enum Kind
     kFrenzies,
     kStartMission,
     kEndReplay,
+    kResetGangRespect,
 };
 
 struct Item
@@ -269,6 +270,8 @@ s32 Items(Page page, Item* pItems)
                 pItems[n++] = Item{kEndReplay, 0, false};
             else if (inGame && !sNetwork && (sJobCount || sTokens || sWangCars || sFrenzies))
                 pItems[n++] = Item{kGoTo, kMissionsPage, false};
+            if (inGame && !sNetwork && !PortSaves::Replaying())
+                pItems[n++] = Item{kResetGangRespect, 0, false};
             if (inGame && sStatRows)
             {
                 pItems[n++] = Item{kGoTo, kStatsPage, false};
@@ -383,6 +386,8 @@ const wchar_t* EnglishName(const Item& item)
             return kControlNames[item.mArg];
         case kDefaultKeys:
             return L"DEFAULT KEYS";
+        case kResetGangRespect:
+            return L"RESET GANG RESPECT";
         case kEndReplay:
             return L"RETURN TO CAMPAIGN";
         case kFrenzies:
@@ -1889,6 +1894,8 @@ Result HandleInput(Input input)
                     return PortMinimap::ToggleTokens() ? kClosed : kNothing;
                 case kStartMission:
                     return PortMissions::Select(sJobs[item.mArg]) ? kClosed : kNothing;
+                case kResetGangRespect:
+                    return PortMissions::ResetGangRespect() ? kClosed : kNothing;
                 case kEndReplay:
                     return kReturnToCampaign;
                 case kGoTo:

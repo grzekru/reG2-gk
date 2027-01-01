@@ -12,6 +12,7 @@ struct Job
 };
 
 bool Ready();
+bool ResetGangRespect();
 int List(Job* jobs);
 bool Select(const Job& job);
 void StartLevel();
