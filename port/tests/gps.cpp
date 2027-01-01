@@ -509,6 +509,53 @@ int main()
     assert(detour.size() == 4 && map.At(detour.back()).height == 1);
     assert(map.Route(.5f, .5f, 5, 2.5f, .5f, 1, false, 65).size() == 3);
 
+    // A two-block detour avoids three jumps. One jump still beats the detour.
+    for (int end : {2, 6})
+    {
+        map.Reset();
+        for (int x = 0; x <= end; ++x)
+        {
+            if (x % 2 == 0)
+                map.Add(x, 0, 0);
+            map.Add(x, 1, 0);
+        }
+        const auto& route = map.Route(.5f, .5f, 1, end + .5f, .5f, 1, false);
+        assert(!map.IsPartial());
+        assert(map.At(route[1]).y == (end == 6 ? 1 : 0));
+        assert(map.Remaining(.5f, .5f, 1) == (end == 6 ? 8 : 2));
+    }
+
+    // The zigzag is eight blocks with seven turns. Going around the
+    // left edge takes ten blocks with two turns. Only distance is shown.
+    map.Reset();
+    for (int y = 0; y <= 4; ++y)
+    {
+        map.Add(0, y, 0);
+        map.Add(1 + y, y, 0);
+        if (y < 4)
+            map.Add(2 + y, y, 0);
+    }
+    for (int x = 1; x < 5; ++x)
+        map.Add(x, 4, 0);
+    const auto& smooth = map.Route(1.5f, .5f, 1, 5.5f, 4.5f, 1, true);
+    assert(!map.IsPartial() && smooth.size() == 11);
+    assert(map.At(smooth[1]).x == 0);
+    assert(map.Remaining(1.5f, .5f, 1) == 10);
+
+    // Keep both equally priced arrivals at the intersection. The final
+    // stretch decides which approach saves a turn.
+    for (bool east : {true, false})
+    {
+        map.Reset();
+        map.Add(0, 0, 0);
+        map.Add(0, 1, 0);
+        map.Add(1, 0, 0);
+        map.Add(1, 1, 0);
+        map.Add(east ? 2 : 1, east ? 1 : 2, 0);
+        assert(length(0, 0, 1, east ? 2 : 1, east ? 1 : 2, 1, true) == 4);
+        assert(map.At(map.Path()[1]).x == (east ? 0 : 1));
+    }
+
     // Remaining distance follows turns and advances between block centres.
     map.Reset();
     assert(map.Remaining(.5f, .5f, 1) == 0);
@@ -538,6 +585,51 @@ int main()
     map.Add(1, 80, 2, false);
     assert(length(0, 0, 3, 2, 0, 3) == 2);
     assert(length(0, 0, 3, 2, 0, 3, true) == 163);
+
+    // Residential, Wang Car 4. The road directly north of the car runs
+    // above the tunnel. A route must enter from the east and pass below it.
+    assert(PortMinimap::RoadMap::IsDeepWater(true, 608, true));
+    assert(PortMinimap::RoadMap::IsDeepWater(true, 670, false));
+    for (bool car : {true, false})
+    {
+        map.Reset();
+        const auto sewer = [&](int x, int y, int tile) {
+            const bool blocked = PortMinimap::RoadMap::IsDeepWater(tile != 0, tile, true);
+            map.SetFaces(x, y, 0, 0, blocked);
+            if (!blocked)
+                map.Add(x, y, 0, false);
+        };
+        for (int x = 139; x <= 180; ++x)
+            map.Add(x, 244, 1, true, 0, 2);
+        for (int x : {139, 141})
+        {
+            map.Add(x, 245, 1, true, 0, 2);
+            map.Add(x, 246, 1, true, 0, 2);
+            map.Add(x, 247, 1, false);
+        }
+        map.Add(180, 243, 1, false);
+        map.Add(179, 243, 1, false, 8, 0, .75f, .5f);
+        map.Add(178, 243, 1, false, 8, 0, .25f, .5f);
+        for (int x = 139; x <= 177; ++x)
+            sewer(x, 243, 670);
+        for (int y = 244; y <= 250; ++y)
+            sewer(139, y, y == 245 || y == 246 ? 0 : 670);
+        map.SetFaces(139, 248, 2, 4); // Fence at street level above the tunnel.
+        map.Add(139, 251, 1, false, 0, 0, .25f, 0, .5f);
+        map.Add(139, 252, 1, false, 0, 0, .75f, 0, .5f);
+        map.Add(139, 253, 1, false);
+        map.Add(139, 254, 1, false, 8);
+
+        const auto& route = map.Route(141.96f, 247.13f, 2, 139, 254, 2, car, 80);
+        assert(!route.empty() && !map.IsPartial() && !map.NeedsCarJump());
+        assert(!car || map.DrivingSteps() == route.size() - 1);
+        const auto& end = map.At(route.back());
+        assert(end.x == 139 && end.y == 254 && end.height == 2);
+        assert(std::any_of(route.begin(), route.end(), [&](int id) {
+            const auto& n = map.At(id);
+            return n.x == 139 && n.y == 246 && n.height == 1;
+        }));
+    }
 
     // Residential token 8. The long detour ends in a pedestrian gap.
     // The short approach clears the barrier below the bridge and

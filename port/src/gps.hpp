@@ -571,21 +571,25 @@ class RoadMap
                 jumpsFrom.emplace(enter, std::move(jump));
             }
         }
-        // Drivers compare total travel cost. Pedestrians minimise
-        // physical distance, with separate states for each spent drop so
-        // a longer approach with enough health left can still reach the goal.
+        // One turn or walking jump costs one extra block in the search only.
+        // The HUD still measures the physical length of the chosen route.
         constexpr int stepCost = 100;
         using Score = double;
         using Entry = std::pair<Score, int>;
         const int count = static_cast<int>(nodes.size());
-        // Mixed routes have a driving layer followed by the same health
-        // layers as a foot-only search. A transfer starts with full reserves.
-        const int footBase = mixed ? count : 0;
-        const int states = useCar && !mixed ? count : footBase + count * (dropBudget + 1);
+        // Keep arrivals from each direction separate: a tied approach can
+        // continue straight where the other would need another turn.
+        const int footBase = useCar ? 4 * count : 0;
+        const int states = footBase + (useCar && !mixed ? 0 : count * (dropBudget + 1));
         std::vector<Score> cost(states, std::numeric_limits<Score>::infinity());
+        // A different heading can save at most one turn. Exclude forced
+        // stops from this bound as they cannot continue through the tile.
+        std::vector<Score> bestDrive(driving ? count : 0, std::numeric_limits<Score>::infinity());
+        if (driving)
+            bestDrive[start] = 0;
         // A pedestrian looking for a car needs a real jump before switching
         // back to walking. Track that fact separately from the travel cost.
-        std::vector<bool> jumped(mixed && !driving ? count : 0);
+        std::vector<bool> jumped(mixed && !driving ? footBase : 0);
         std::vector<int> parent(states, -1);
         std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
         cost[start] = 0;
@@ -603,16 +607,18 @@ class RoadMap
             const int from = state % count;
             const Node& n = nodes[from];
             // Never assume a new vehicle is waiting on the far roof.
-            const bool walking = mixed && state >= count;
+            const bool walking = mixed && state >= footBase;
             const bool motor = useCar && !walking;
-            if (mixed && motor && (driving || jumped[from]) && n.z >= 0)
+            if (motor && driving && entry.first >= bestDrive[from] + stepCost)
+                continue;
+            if (mixed && motor && (driving || jumped[state]) && n.z >= 0)
             {
                 const Score transfer = entry.first + 512 * stepCost;
-                if (transfer < cost[from + count])
+                if (transfer < cost[from + footBase])
                 {
-                    cost[from + count] = transfer;
-                    parent[from + count] = state;
-                    queue.push({transfer, from + count});
+                    cost[from + footBase] = transfer;
+                    parent[from + footBase] = state;
+                    queue.push({transfer, from + footBase});
                 }
             }
             const auto relax = [&](int id, double distance, const CarJump* flight = nullptr) {
@@ -620,7 +626,21 @@ class RoadMap
                 Score next = entry.first;
                 if (motor)
                 {
+                    const auto heading = [](const Node& a, const Node& b) {
+                        const int dx = b.x - a.x, dy = b.y - a.y;
+                        return std::abs(dx) > std::abs(dy) ? (dx > 0 ? 1 : 0) : (dy > 0 ? 3 : 2);
+                    };
+                    // A recorded flight is one manoeuvre. Use its approach
+                    // and exit headings rather than a chord across the gap.
+                    const bool run = flight && !flight->approach.empty();
+                    const int enter = heading(n, nodes[run ? flight->approach.back() : id]);
+                    const int exit = run ? heading(nodes[flight->approach.front()], nodes[id]) : enter;
+                    nextState += exit * count;
                     next += distance;
+                    if (state != start && state / count != enter)
+                        next += stepCost;
+                    if (driving && next >= bestDrive[id] + stepCost)
+                        return;
                 }
                 else
                 {
@@ -633,6 +653,8 @@ class RoadMap
                     // Keep the car on the approach up to the pedestrian gap.
                     const int weight = walking ? (driving ? 16 : 1) * stepCost : 1;
                     next += weight * std::sqrt(dx * dx + dy * dy + dz * dz);
+                    if (IsJump(n, to))
+                        next += walking ? stepCost : 1;
                     // Only compare walking states. The car cannot take a foot jump.
                     for (int other = id + footBase; other < nextState; other += count)
                         if (cost[other] <= next)
@@ -640,12 +662,14 @@ class RoadMap
                 }
                 if (next >= cost[nextState])
                     return;
+                if (motor && driving && (!flight || !flight->parkOnLanding))
+                    bestDrive[id] = std::min(bestDrive[id], next);
                 cost[nextState] = next;
                 parent[nextState] = state;
                 if (motor && !jumped.empty())
-                    jumped[id] = jumped[from] || flight;
+                    jumped[nextState] = jumped[state] || flight;
                 if (flight)
-                    jumpTo[id] = flight;
+                    jumpTo[nextState] = flight;
                 else if (!jumpTo.empty())
                     jumpTo.erase(nextState);
                 queue.push({next, nextState});
@@ -662,7 +686,7 @@ class RoadMap
             {
                 // A narrow landing may leave room to get out but not to turn.
                 // The walking transfer above remains available.
-                const auto arrival = jumpTo.find(from);
+                const auto arrival = jumpTo.find(state);
                 if (arrival != jumpTo.end() && arrival->second->parkOnLanding)
                     continue;
                 const auto range = jumpsFrom.equal_range(from);
@@ -751,9 +775,9 @@ class RoadMap
         path.clear();
         for (int id = goal; id >= 0; id = parent[id])
         {
-            if (mixed && id >= count && parent[id] < count)
+            if (mixed && id >= footBase && parent[id] < footBase)
             {
-                dismount = parent[id];
+                dismount = parent[id] % count;
                 continue;
             }
             path.push_back(id % count);
@@ -763,11 +787,11 @@ class RoadMap
                 const auto& approach = flight->second->approach;
                 path.insert(path.end(), approach.begin(), approach.end());
             }
-            else if (useCar && id < count && parent[id] >= 0 && LongGap(nodes[parent[id]], nodes[id]))
+            else if (id < footBase && parent[id] >= 0 && LongGap(nodes[parent[id] % count], nodes[id % count]))
             {
                 // Restore the straight roll-out as driving arrows, not a ramp jump.
-                const Node& lip = nodes[parent[id]];
-                const Node& end = nodes[id];
+                const Node& lip = nodes[parent[id] % count];
+                const Node& end = nodes[id % count];
                 const int step = end.x != lip.x ? (end.x > lip.x ? 1 : -1) : (end.y > lip.y ? width : -width);
                 const int span = std::abs(end.x - lip.x) + std::abs(end.y - lip.y);
                 for (int k = 1; k < span; ++k)
@@ -799,6 +823,13 @@ class RoadMap
         path.clear();
         index.assign(area * 8, empty);
         faces.assign(area * 8, 0);
+    }
+
+    // The map is built before water animation starts. Residential tile 670
+    // carries the water flag but is a traversable shallow sewer floor.
+    static bool IsDeepWater(bool water, int tile, bool residential)
+    {
+        return water && !(residential && tile == 670);
     }
 
     void SetFaces(int x, int y, int z, unsigned mask, bool unsafe = false)

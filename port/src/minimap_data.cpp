@@ -333,7 +333,7 @@ void FindLand()
     }
 }
 
-void AddRoads(s32 x, s32 y)
+void AddRoads(s32 x, s32 y, bool residential)
 {
     gmp_compressed_map_32* pDmap = gMap_0x370->mpDmap;
     const gmp_col_info* pCol = reinterpret_cast<const gmp_col_info*>(&pDmap->mpColumn[*pDmap->get_base(y, x)]);
@@ -346,9 +346,7 @@ void AddRoads(s32 x, s32 y)
         };
         // A fence can occupy an otherwise empty tile along a jump.
         const auto tile = pBlock->mLid & block_face::tile_idx_mask;
-        // The graph is built before water animation remaps the lids.
-        // Use the style flag so the first frame cannot become a permanent path.
-        const bool water = gGtx_0x106C->IsWaterTile(tile);
+        const bool water = RoadMap::IsDeepWater(gGtx_0x106C->IsWaterTile(tile), tile, residential);
         // Match Map_0x370::FindRailwayAtCoord on this level only. Some
         // tracks have ordinary lids, and some live rails have no arrows.
         const bool railway = GET_BLOCK_TYPE(pBlock->mSlopeType) == FIELD && (pBlock->mArrows & block_arrow::green_mask);
@@ -386,6 +384,7 @@ void AddRoads(s32 x, s32 y)
 void BuildMap()
 {
     sRoads.Reset();
+    const bool residential = !strcmp(gGameSession.GetScriptName(), "data\\ste.scr");
     s8 (&sHeight)[kMapBlocks][kMapBlocks] = sHeights;
     static u16 sLid[kMapBlocks][kMapBlocks];
     for (f32& clear : sTileClear)
@@ -396,7 +395,7 @@ void BuildMap()
     {
         for (s32 x = 0; x < kMapBlocks; x++)
         {
-            AddRoads(x, y);
+            AddRoads(x, y, residential);
             s32 height = 0;
             u16 lid = 0;
             sHeight[y][x] = TopLid(x, y, &height, &lid) ? static_cast<s8>(height) : -1;

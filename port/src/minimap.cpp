@@ -605,6 +605,46 @@ static float HudBottom()
     return ToF(UI_Y(Fix16(480))) - (height + 8) * ToF(gViewCamera->mUiScale);
 }
 
+// Return the space left above the vehicle row for GPS and mission hints.
+static float DrawVehicleStatus(float bottom)
+{
+    const Ped* ped = NavigationPed();
+    const Car* car = ped ? ped->get_car() : nullptr;
+    if (!car || car->IsTrainModel() || !gText_0x14)
+        return bottom;
+
+    char key[16];
+    snprintf(key, sizeof(key), "car%d", car->GetCarInfoIdx());
+    wchar_t name[48] = {};
+    if (const wchar_t* label = gText_0x14->TKeyFind(key))
+    {
+        wcsncpy(name, label, GTA2_COUNTOF(name) - 1);
+        gText_0x14->StrToUpper(name);
+    }
+
+    // AccumulateDamage triggers the explosion at 32000. Wrecks use 32001.
+    const int percent = car->mDamage <= 0 ? 100 : 100 - car->mDamage / 320;
+    wchar_t value[8];
+    swprintf(value, L"%d%%", percent);
+    const float ui = ToF(gViewCamera->mUiScale);
+    const float right = ToF(UI_X(Fix16(640))) - 8 * ui;
+    const float top = bottom - 21 * ui;
+    const int width = Frontend::GetMaxTextWidth(name, gDebugFont);
+    const float scale = ui * fminf(.68f, 142.f / fmaxf(1, width));
+    const float valueScale = .68f * ui;
+    const float valueX = right - 6 * ui - Frontend::GetMaxTextWidth(value, gDebugFont) * valueScale;
+    wchar_t full[5] = L"100%";
+    const float left = right - Frontend::GetMaxTextWidth(full, gDebugFont) * valueScale - (*name ? 22 : 12) * ui - width * scale;
+    DrawRect(left, top, right, bottom, Rgba(.015f, .03f, .05f, .82f));
+    const u32 colour = percent <= 20 ? Rgba(1, .2f, .14f, 1) : percent <= 50 ? Rgba(1, .78f, .15f, 1) : Rgba(.2f, .9f, .55f, 1);
+    DrawRect(left, bottom - 2 * ui, left + (right - left) * percent / 100, bottom, colour);
+    DrawString(name, Fix16(left + 6 * ui), Fix16(top + 9.5f * ui - 13 * scale), gDebugFont, Fix16(scale),
+               palette_types_enum::sprites_2, 0, 0, 0);
+    DrawString(value, Fix16(valueX), Fix16(top + 9.5f * ui - 13 * valueScale), gDebugFont, Fix16(valueScale),
+               palette_types_enum::font_remaps_8, 2, 0, 0);
+    return top - 4 * ui;
+}
+
 static void DrawHintCar(const car_info& info, int model, const Car* target, float x, float y, float size)
 {
     const auto type = sprite_types_enum::car_2;
@@ -652,7 +692,7 @@ static void DrawHintCar(const car_info& info, int model, const Car* target, floa
                    logo->mPaletteType == palette_types_enum::sprites_2 ? 0 : logo->mRemap, 0, 0, true);
 }
 
-static void DrawMissionHint(bool distanceVisible)
+static void DrawMissionHint(float bottom)
 {
     using namespace PortMissionHints;
     if (!Job().base || !PortSettings::MissionHints() || !gHud_2B00)
@@ -708,7 +748,6 @@ static void DrawMissionHint(bool distanceVisible)
 
     const float ui = ToF(gViewCamera->mUiScale);
     const float right = ToF(UI_X(Fix16(640))) - 8 * ui;
-    const float bottom = HudBottom() - (distanceVisible ? 17 : 0) * ui;
     const float textRight = right - (info ? 40 : 6) * ui;
     // Fit each row separately so a long translated title never shrinks the instruction.
     struct Row
@@ -747,7 +786,7 @@ static void DrawMissionHint(bool distanceVisible)
         DrawHintCar(*info, model, hint.model == markedCar ? car : nullptr, right - 20 * ui, mid, 30 * ui);
 }
 
-static bool DrawRouteInfo(const Sprite& player)
+static bool DrawRouteInfo(const Sprite& player, float bottom)
 {
     wchar_t text[64];
     if (sTokenNoticeTicks > 0 && TokenTotal() > 0)
@@ -768,8 +807,9 @@ static bool DrawRouteInfo(const Sprite& player)
     if (!PortSettings::GpsDistance() && !PortSettings::Gps() && !PortSettings::StreetGps())
         return false;
     const auto* route = CurrentRoute();
-    if (!route || route->empty())
+    if (!route || route->empty() || !gHud_2B00)
         return false;
+
     if (sRoads.IsPartial() || sRoads.NeedsCarJump())
     {
         if (sRoads.IsPartial())
@@ -782,7 +822,14 @@ static bool DrawRouteInfo(const Sprite& player)
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: CAR JUMP - SHORT RUN-UP");
         else
             PortSettings::Format(text, GTA2_COUNTOF(text), L"GPS: CAR JUMP AHEAD");
-        DrawStringScaled(text, Fix16(320 - Frontend::GetMaxTextWidth(text, gDebugFont) / 2), Fix16(121), gDebugFont);
+        // Leave the top centre to temporary location, vehicle and radio banners.
+        const auto& banner = gHud_2B00->mCarName;
+        const bool occupied = (gHud_2B00->mZoneName.mTimer && PortSettings::LocationNames()) ||
+                              (banner.mDisplayTime && (banner.mRadioStation || PortSettings::CarNames()));
+        const int width = Frontend::GetMaxTextWidth(text, gDebugFont);
+        const Fix16 scale = gViewCamera->mUiScale * Fix16(fminf(.75f, 200.f / fmaxf(1, width)));
+        DrawString(text, UI_X(Fix16(320)) - Fix16(width * .5f) * scale, UI_Y(Fix16(occupied ? 50 : 4)),
+                   gDebugFont, scale, palette_types_enum::sprites_2, 0, 0, 0);
     }
     if (!PortSettings::GpsDistance())
         return false;
@@ -792,7 +839,7 @@ static bool DrawRouteInfo(const Sprite& player)
     const Fix16 hud = gViewCamera->mUiScale;
     const Fix16 scale = hud * Fix16(.75f);
     const Fix16 right = UI_X(Fix16(640)) - Fix16(8) * hud;
-    const Fix16 top = Fix16(HudBottom()) - Fix16(12) * hud;
+    const Fix16 top = Fix16(bottom) - Fix16(12) * hud;
     DrawString(text, right - Fix16(Frontend::GetMaxTextWidth(text, gDebugFont)) * scale, top,
                gDebugFont, scale, palette_types_enum::sprites_2, 0, 0, 0);
     return true;
@@ -1064,6 +1111,7 @@ void Draw()
 #if defined(GTA2_PORT_SDL)
     sHidesArrows = false;
     sMinimapDrawn = false;
+    const float bottom = gViewCamera && gHud_2B00 ? DrawVehicleStatus(HudBottom()) : 0;
     // None in a network game: it would show the players the game's arrows hide, and more streets than CAMERA ZOOM.
     if (IsNetworkGame())
     {
@@ -1073,8 +1121,8 @@ void Draw()
     {
         if (PortSettings::StreetGps())
             DrawStreetRoute();
-        const bool distanceVisible = DrawRouteInfo(*player);
-        DrawMissionHint(distanceVisible);
+        const bool distanceVisible = DrawRouteInfo(*player, bottom);
+        DrawMissionHint(bottom - (distanceVisible ? 17 : 0) * ToF(gViewCamera->mUiScale));
     }
     // A HUD screen of its own gives it a place, there whatever MINIMAP says.
     f32 place[4];
