@@ -148,7 +148,7 @@ Player* ControlledPlayer()
     Player* pPlayer = gGame_0x40 && !gFrontend && gGame_0x40->mNumPlayers == 1 && !bStartNetworkGame && !PortSaves::Replaying()
         ? gGame_0x40->mLocalPlayer
         : NULL;
-    return pPlayer && !pPlayer->mDisableAllControls ? pPlayer : NULL;
+    return pPlayer && !pPlayer->mDisableAllControls && !PortView::FreeCamera() ? pPlayer : NULL;
 }
 
 Ped* ControlledPed()

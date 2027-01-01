@@ -955,7 +955,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     gGlobals.mNumPolysDrawn += count - 2;
 }
 
-void DrawColouredQuad(f32 l, f32 t, f32 r, f32 b, u32 argb)
+void DrawColouredQuad(f32 l, f32 t, f32 r, f32 b, u32 top, u32 bottom)
 {
     if (!gRenderer)
     {
@@ -969,7 +969,7 @@ void DrawColouredQuad(f32 l, f32 t, f32 r, f32 b, u32 argb)
         v[i].x = xs[i];
         v[i].y = ys[i];
         v[i].rhw = 1.0f;
-        v[i].rgba = ArgbToRgba(argb);
+        v[i].rgba = ArgbToRgba(ys[i] == t ? top : bottom);
         v[i].u = v[i].v = 0.0f;
         v[i].wx = v[i].wy = v[i].wz = 0.0f;
         v[i].unlit = 0;
@@ -1097,6 +1097,17 @@ GBH_EXPORT void GTA2_CC gbh_BeginScene()
             gRenderer->SetOcclusion(gpAoCells, gAoSize[0], gAoSize[1], gAoSize[2], gAoStrength);
         }
         gRenderer->BeginScene();
+        if (gChaseView && gChaseView->freeCamera)
+        {
+            // The camera can see past the city edges and over the horizon.
+            const ChaseView& v = *gChaseView;
+            DrawColouredQuad(0, 0, v.cx * 2 + 1, v.cy * 2 + 1, 0xff294956, 0xff152733);
+            if (v.sine * v.cy > v.cosine * v.lens)
+            {
+                const f32 horizon = v.cy - v.cosine * v.lens / v.sine;
+                DrawColouredQuad(0, 0, v.cx * 2 + 1, horizon, 0xff466686, 0xffb3bec2);
+            }
+        }
     }
 }
 
@@ -1764,7 +1775,7 @@ GBH_EXPORT s32 GTA2_CC gbh_DrawFlatRect(Vert* pVerts, s32 colour)
         return 0;
     }
     // As the original: untextured, no blending, colour as given.
-    DrawColouredQuad(pVerts[0].x, pVerts[0].y, pVerts[2].x, pVerts[2].y, (u32)colour);
+    DrawColouredQuad(pVerts[0].x, pVerts[0].y, pVerts[2].x, pVerts[2].y, (u32)colour, (u32)colour);
     return 0;
 }
 

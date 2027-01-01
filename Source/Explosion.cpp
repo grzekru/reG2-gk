@@ -543,7 +543,13 @@ void Explosion::ApplyBlastDamage(u16 timerVal)
                             }
                             else
                             {
+#if defined(GTA2_PORT)
+                                const s32 ref = gPedRefTable_7F8->GetPedId(mpObj2C->mPedRefIdx);
+                                const s32 owner = ref ? ref : mOwnerPedId;
+                                pCar->TriggerCarAlarmFor(owner && pCar->IsFlagSet(car_flag::CarAlarm) ? gPedManager->PedById(owner) : NULL);
+#else
                                 pCar->TriggerCarAlarm();
+#endif
                             }
                         }
                     }

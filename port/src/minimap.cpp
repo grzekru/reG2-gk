@@ -20,6 +20,8 @@
 #if defined(GTA2_PORT_SDL)
 #include "TextTable.hpp"
 #include "mission_hints.hpp"
+#include "../compat/src/recording.hpp"
+#include <SDL3/SDL_stdinc.h>
 #include <cstdio>
 #include "Gang.hpp"
 #include "ObjectDefinitions.hpp"
@@ -1239,7 +1241,7 @@ bool sHidesArrows;
 
 bool HidesArrows()
 {
-    return sHidesArrows;
+    return PortView::FreeCamera() || sHidesArrows;
 }
 
 namespace
@@ -1253,6 +1255,41 @@ bool MinimapRect(f32* pRect)
     memcpy(pRect, sMinimapRect, sizeof(sMinimapRect));
     return sMinimapDrawn;
 }
+
+#if defined(GTA2_PORT_SDL)
+void DrawRecordingNotice()
+{
+    const char* path;
+    const wchar_t* notice = PortRecording::Notice(path);
+    if (!notice || !gViewCamera)
+        return;
+
+    const float ui = ToF(gViewCamera->mUiScale);
+    const float centre = UI_X(Fix16(320)).ToFloat();
+    const float top = UI_Y(Fix16(72)).ToFloat();
+    const float half = 244 * ui;
+    DrawRect(centre - half, top, centre + half, top + (path ? 40 : 24) * ui, Rgba(.015f, .03f, .05f, .92f));
+    const auto line = [&](wchar_t* text, float y, float size) {
+        const float width = Frontend::GetMaxTextWidth(text, gDebugFont);
+        const float scale = fminf(size * ui, (2 * half - 12 * ui) / fmaxf(1, width));
+        DrawString(text, Fix16(centre - width * scale / 2), Fix16(top + y * ui), gDebugFont, Fix16(scale),
+                   palette_types_enum::sprites_2, 0, 0, 0);
+    };
+    wchar_t text[160];
+    PortSettings::Format(text, GTA2_COUNTOF(text), PortSettings::Translate(notice));
+    line(text, 4, .75f);
+    if (path)
+    {
+        if (strlen(path) >= GTA2_COUNTOF(text))
+            path = strstr(path, "recordings/");
+        int i = 0;
+        while (path && *path && i < 159)
+            text[i++] = static_cast<wchar_t>(SDL_StepUTF8(&path, nullptr));
+        text[i] = 0;
+        line(text, 21, .63f);
+    }
+}
+#endif
 
 void DrawDebug()
 {
@@ -1317,7 +1354,15 @@ void Draw()
     {
         return;
     }
-    if (const Sprite* player = gViewCamera ? ReadySprite() : nullptr)
+    if (PortView::FreeCamera() && gViewCamera)
+    {
+        wchar_t hint[80];
+        PortSettings::Format(hint, GTA2_COUNTOF(hint), PortSettings::Translate(L"F8  WASD  Q/E  MOUSE  +/-  HOME"));
+        const Fix16 scale = gViewCamera->mUiScale * Fix16(.55f);
+        const Fix16 x = UI_X(Fix16(320)) - Fix16(Frontend::GetMaxTextWidth(hint, gDebugFont) / 2) * scale;
+        DrawString(hint, x, UI_Y(Fix16(42)), gDebugFont, scale, palette_types_enum::sprites_2, 0, 0, 0);
+    }
+    else if (const Sprite* player = gViewCamera ? ReadySprite() : nullptr)
     {
         if (PortSettings::StreetGps())
             DrawStreetRoute();

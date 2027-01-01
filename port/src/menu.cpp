@@ -54,6 +54,7 @@ enum Page
 {
     kMainPage,
     kGamePage,
+    kTweaksPage,
     kGraphicsPage,
     kDisplayPage,
     kCameraPage,
@@ -107,7 +108,7 @@ const s32 kMaxItems = PortMissions::kMaxJobs + 4;
 bool sTokens, sWangCars, sFrenzies;
 PortMissions::Job sJobs[PortMissions::kMaxJobs];
 s32 sJobCount;
-const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"CAMERA", L"SOUND", L"CONTROLS", L"STATISTICS",
+const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"TWEAKS", L"GRAPHICS", L"DISPLAY", L"CAMERA", L"SOUND", L"CONTROLS", L"STATISTICS",
                                            L"MISSION TRANSCRIPT", L"MAP", L"LOAD GAME", L"LOAD GAME", L"QUIT GAME", L"PLAYERS", L"MISSIONS"};
 
 // The game's 12 controls; SCORES: held, a network game's scoreboard (compat/src/pad.cpp), its pad input Back; then the
@@ -296,6 +297,8 @@ s32 Items(Page page, Item* pItems)
             break;
         case kGamePage:
             return SettingsPage(pItems, PortSettings::kGameSettings, PortSettings::kNumGameSettings);
+        case kTweaksPage:
+            return SettingsPage(pItems, PortSettings::kTweaksSettings, PortSettings::kNumTweaksSettings);
         case kGraphicsPage:
             return SettingsPage(pItems, PortSettings::kGraphicsSettings, PortSettings::kNumGraphicsSettings);
         case kCameraPage:

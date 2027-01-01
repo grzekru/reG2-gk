@@ -3,6 +3,8 @@
 // Port: TWIN STICK's free aim (ComputeAimAngle) and the shooters' lead (UpdateFacingAngle).
 #include "../port/src/twin_stick.hpp"
 #include "../port/src/autosave.hpp"
+#include "../port/src/settings.hpp"
+#include "../port/src/view.hpp"
 // Port: VIBRATION for the player's hits (TakeDamage).
 #include "../port/src/rumble.hpp"
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
@@ -4109,7 +4111,11 @@ void Ped::UpdateOnScreenCounter()
         mBf21C.bAttacking = false;
         mGameObject->SetSpriteNum(24);
     }
+#if defined(GTA2_PORT)
+    if (PortView::InPopulationArea(mGameObject->mSpritePtr, kFpZero_678660) || mGameObject->IsOnScreen())
+#else
     if (mGameObject->IsOnScreen() == true)
+#endif
     {
         mOffscreenCounter = 0;
         ++gNumPedsOnScreen;
@@ -9855,7 +9861,11 @@ void Ped::EnterCarStateMachine()
             {
                 pDoor->set_ped(this);
             }
+#if defined(GTA2_PORT)
+            mTargetToEnter->TriggerCarAlarmFor(this);
+#else
             mTargetToEnter->TriggerCarAlarm();
+#endif
         }
     }
     else
@@ -11137,6 +11147,27 @@ void Ped::set_wanted_level(u16 wanted)
     }
 }
 
+static inline u8 WantedStarLimit()
+{
+#if defined(GTA2_PORT)
+    if (PortSettings::SixWantedStars())
+        return cop_level_enum::army_6;
+#endif
+    return gPolice_7B8->mMaxWantedStars;
+}
+
+#if defined(GTA2_PORT)
+void Ped::AddCarAlarmStar()
+{
+    if (is_player() && PortSettings::AlarmStar())
+    {
+        const u8 stars = get_wanted_star_count();
+        if (stars < WantedStarLimit() && stars < cop_level_enum::army_6)
+            set_wanted_star_count(stars + 1);
+    }
+}
+#endif
+
 MATCH_FUNC(0x46EFD0)
 void Ped::IncreaseWantedLevelFromDebugKeys()
 {
@@ -11168,7 +11199,7 @@ void Ped::IncreaseWantedLevelFromDebugKeys()
     }
 
     u8 stars = get_wanted_star_count();
-    u8 max_stars = gPolice_7B8->mMaxWantedStars;
+    u8 max_stars = WantedStarLimit();
     if (stars > max_stars)
     {
         set_wanted_star_count(max_stars);
@@ -12042,7 +12073,7 @@ void Ped::add_wanted_points(s16 wanted_amount)
         mWantedPoints = cop_level_ped_enum::cop_0_stars;
     }
 
-    s16 max_stars = gPolice_7B8->mMaxWantedStars;
+    s16 max_stars = WantedStarLimit();
     if (get_wanted_star_count() >= max_stars)
     {
         set_wanted_star_count(static_cast<u8>(max_stars));

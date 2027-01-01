@@ -78,6 +78,9 @@
 // Port: HEAT HAZE over fires (Draw).
 #include "../port/src/heat_haze.hpp"
 #include "../port/src/view.hpp"
+#if defined(GTA2_PORT_SDL)
+#include "../port/compat/src/recording.hpp"
+#endif
 // Port: TWIN STICK split frames freed with the game's palettes (FreeSplits).
 #include "../port/src/twin_stick.hpp"
 // Port: the effects' state dropped with the game (EndGame).
@@ -509,7 +512,7 @@ void Game::Draw()
 #if defined(GTA2_PORT)
     // Port: HEAT HAZE over fires and blasts, on the world but not on the HUD.
     PortView::EndWorld();
-    if (!PortView::Chasing())
+    if (!PortView::Chasing() && !PortView::FreeCamera())
         PortHeatHaze::Draw();
 #endif
 
@@ -1442,6 +1445,10 @@ Game::Game(u8 max_players, s8 player_idx)
 MATCH_FUNC(0x4BAE30)
 Game::~Game()
 {
+#if defined(GTA2_PORT_SDL)
+    PortRecording::Stop();
+    PortView::SetFreeCamera(false);
+#endif
     bSkip_police = mSkipPolice;
 
     if (!bSkip_audio)

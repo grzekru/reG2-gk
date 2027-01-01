@@ -1037,6 +1037,28 @@ int main()
         }
     }
 
+    // Residential tank on a raised platform above street level.
+    // Land on the south roof and leave the car before the two-level drop.
+    for (bool car : {false, true})
+    {
+        map.Reset();
+        for (int y = 166; y <= 169; ++y)
+            for (int x = 33; x <= 35; ++x)
+                map.Add(x, y, 5, false);
+        map.Add(33, 170, 6, false, 1, 0, .25f, 0, .5f);
+        map.Add(33, 171, 6, false, 1, 0, .75f, 0, .5f);
+        map.Add(29, 179, 4, false);
+        map.Add(29, 178, 2, false);
+        PortMinimap::LoadCityFlights(map, "data\\ste.scr");
+        map.Route(35.5f, 166.5f, 6, 29, 178, 3, car, 32);
+        assert(map.IsPartial() && map.LimitedByHealth());
+        const auto& route = map.Route(35.5f, 166.5f, 6, 29, 178, 3, car, 33);
+        assert(!map.IsPartial() && map.CarJumpsLeft() == 1);
+        assert(map.DrivingSteps() + 2 == route.size());
+        assert(map.At(route[map.DrivingSteps()]).height == 5);
+        assert(map.At(route.back()).height == 3);
+    }
+
     // Residential token 12. Drive north off the bridge onto the lower
     // roof. The pedestrian route cuts diagonally to the edge instead.
     map.Reset();

@@ -179,7 +179,7 @@ else()
     endif()
 
     set(compat ${CMAKE_CURRENT_LIST_DIR}/compat)
-    set(compat_src bink crt cursor dinput dll guids kernel log main miles mouse pad miles3d registry test_input video_port window)
+    set(compat_src bink crt cursor dinput dll guids kernel log main miles mouse pad miles3d recording registry test_input video_port window)
     if(WIN32)
         list(APPEND compat_src crash_win32)
     else()

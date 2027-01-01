@@ -1,6 +1,7 @@
 // What the minimap and the MAP show, read from the level: the map's picture from its blocks and lid tiles, the pins,
 // the gangs' territories and colours, the districts' names, and the waypoint.
 #include "minimap.hpp"
+#include "view.hpp"
 #include "minimap_internal.hpp"
 #include "map_navigation.hpp"
 #include "retry.hpp"
@@ -1074,7 +1075,7 @@ u32 AutopilotControls(u32 input, bool toggle)
         return input;
     };
     const Ped* ped = NavigationPed();
-    if (!ped || gGame_0x40->mLocalPlayer->mWastedOrBusted)
+    if (PortView::FreeCamera() || !ped || gGame_0x40->mLocalPlayer->mWastedOrBusted)
         return stop();
     if (ped->get_car() || ped->IsPedGoingToEnterCar())
         return stop(L"AUTOPILOT: YOU MUST BE ON FOOT");

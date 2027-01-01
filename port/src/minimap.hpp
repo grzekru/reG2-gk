@@ -40,6 +40,7 @@ bool ToggleFrenzies();
 // With the HUD, under the briefs and the pause menu.
 void Draw();
 void DrawDebug();
+void DrawRecordingNotice();
 // The minimap drawn this frame with MINIMAP ONLY: the game's arrows are not.
 bool HidesArrows();
 // Each logic step after the game's arrows: the places explored, the waypoint reached, the pins, and the arrow by the

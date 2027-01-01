@@ -299,7 +299,7 @@ void VidSystem::FreeSurface()
     mHeader.mVideo.field_4_flags &= ~2u;
 }
 
-void VidSystem::Flip(bool scanSurface)
+void VidSystem::Flip(bool scanSurface, bool (*capture)(GLRenderer&))
 {
     if (!mContext)
     {
@@ -343,7 +343,10 @@ void VidSystem::Flip(bool scanSurface)
 
     int w = 0, h = 0;
     mContext->GetDrawableSize(&w, &h);
+    const bool recording = capture && capture(mRenderer);
     mRenderer.Present(w, h);
+    if (recording && w > 0 && h > 0)
+        mRenderer.DrawRecordingIcon(w, h);
     mContext->SwapBuffers();
     const double tw = mStatsInterval ? Now() : 0.0;
     mRenderer.ThrottleFrames();

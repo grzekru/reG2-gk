@@ -2300,6 +2300,27 @@ void GLRenderer::PresentImage(const u8* pRgba, s32 width, s32 height, s32 drawab
     mStateValid = false;
 }
 
+// Draw on the window after capture so the indicator stays out of the movie.
+void GLRenderer::DrawRecordingIcon(s32 width, s32 height)
+{
+    const int unit = height / 420 + 1;
+    const int x = width / 2 - 8 * unit;
+    const GLfloat red[] = {1.f, .08f, .12f, 1.f};
+    const GLfloat dark[] = {.08f, .03f, .04f, 1.f};
+    gl.glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl.glEnable(GL_SCISSOR_TEST);
+    const auto rect = [&](int left, int top, int w, int h, const GLfloat* colour) {
+        gl.glScissor(x + left * unit, height - (top + h + 5) * unit, w * unit, h * unit);
+        gl.glClearBufferfv(GL_COLOR, 0, colour);
+    };
+    rect(-2, -2, 20, 13, dark);
+    rect(0, 1, 11, 7, red);
+    rect(1, 0, 9, 9, red);
+    for (int i = 0; i < 4; ++i)
+        rect(12 + i, 3 - i, 1, 3 + i * 2, red);
+    gl.glDisable(GL_SCISSOR_TEST);
+}
+
 void GLRenderer::ReadPresented(std::vector<u8>& out, s32 drawableW, s32 drawableH)
 {
     out.resize((size_t)drawableW * drawableH * 4);

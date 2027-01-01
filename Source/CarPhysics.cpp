@@ -2530,6 +2530,18 @@ void CarPhysics::HandleWorldCollision(Fix16_Point& relative_velocity)
 MATCH_FUNC(0x55ff20)
 void CarPhysics::HandleCarCollision(Car* pOtherCar)
 {
+#if defined(GTA2_PORT)
+    const auto impact = [](CarPhysics* hit, Car* other, const Fix16_Point& force) {
+        const bool active = hit->mpCar->mBfA4.bLightFlashing;
+        const Fix16 damage = hit->ApplyImpactForcesAndDamage(CollisionIntersectionPoint, force, 50);
+        if (!active && hit->mpCar->mBfA4.bLightFlashing)
+        {
+            if (Ped* driver = other->GetEffectiveDriver())
+                driver->AddCarAlarmStar();
+        }
+        return damage;
+    };
+#endif
     // Entry EH state 5: six Fix16_Point locals up front
     Fix16_Point RelativeVelocity_1;
     Fix16_Point RelativeVelocity;
@@ -2621,7 +2633,11 @@ void CarPhysics::HandleCarCollision(Car* pOtherCar)
     else
     {
         bGreatCollision = false;
+#if defined(GTA2_PORT)
+        sCollisionDamage += impact(this, pOtherCar, ImpulseForce);
+#else
         sCollisionDamage += ApplyImpactForcesAndDamage(CollisionIntersectionPoint, ImpulseForce, 50);
+#endif
     }
     mpCar->AssignDriverBlameForExplosion(pOtherCar);
 
@@ -2639,7 +2655,11 @@ void CarPhysics::HandleCarCollision(Car* pOtherCar)
     if (!bGreatCollision)
     {
         OtherCarPhysics->SetCurrentCarInfoAndModelPhysics();
+#if defined(GTA2_PORT)
+        impact(OtherCarPhysics, mpCar, ImpulseForce.Negated());
+#else
         OtherCarPhysics->ApplyImpactForcesAndDamage(CollisionIntersectionPoint, ImpulseForce.Negated(), 50);
+#endif
 
         // A train explodes the car it hits
         s16 damage_2;

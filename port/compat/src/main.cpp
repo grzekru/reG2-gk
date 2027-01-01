@@ -1,6 +1,7 @@
 // Entry point: the log, the game folder as working directory and the setup when it has no game
 // data, SDL start-up, then the game's WinMain.
 #include "port_platform.hpp"
+#include "recording.hpp"
 #include "../../setup/setup.hpp"
 #include "reg2_version.h"
 #include <stdio.h>
@@ -290,6 +291,7 @@ int main(int argc, char** argv)
     // The page takes over (stores the files, shows itself); the runtime stays, as exit() from a resumed stack traps.
     port_WebQuit(result);
 #endif
+    PortRecording::Shutdown();
     port_LogExit(result);
     SDL_Quit();
     return result;

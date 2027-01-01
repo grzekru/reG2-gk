@@ -10,6 +10,7 @@
 #include <string.h>
 #include <vector>
 #include "port_platform.hpp"
+#include "recording.hpp"
 
 #undef remove
 
@@ -510,6 +511,12 @@ void port_OnInputEvent(const SDL_Event& e)
     }
     if ((e.type != SDL_EVENT_KEY_DOWN && e.type != SDL_EVENT_KEY_UP) || e.key.repeat)
     {
+        return;
+    }
+    if (e.key.scancode == SDL_SCANCODE_F3 && port_GameRunning())
+    {
+        if (e.type == SDL_EVENT_KEY_DOWN)
+            PortRecording::Toggle();
         return;
     }
     const DWORD dik = Dik(e.key.scancode);

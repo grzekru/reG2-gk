@@ -5,6 +5,7 @@
 #include "3rdParty/mss.h"
 #include "miles3d.hpp"
 #include "port_platform.hpp"
+#include "recording.hpp"
 #include "../../src/net_hooks.hpp" // gPortNoAudio
 #include "../../src/brief_voice.hpp"
 #include <math.h>
@@ -21,6 +22,7 @@
 namespace
 {
 const int kOutRate = Miles3D_kRate;
+static_assert(kOutRate == PortRecording::kRate);
 
 std::recursive_mutex& Lock()
 {
@@ -778,6 +780,7 @@ void SDLCALL AudioCallback(void*, SDL_AudioStream* stream, int additional, int)
     {
         v = v > 1.0f ? 1.0f : (v < -1.0f ? -1.0f : v);
     }
+    PortRecording::Audio(mix.data(), frames);
     SDL_PutAudioStreamData(stream, mix.data(), (int)(mix.size() * sizeof(float)));
 }
 

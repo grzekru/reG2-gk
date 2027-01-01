@@ -1,6 +1,7 @@
 // The mouse, for the menus and TWIN STICK's aim: its position in the game's frame and the frame's clicks
 // and wheel turns; the cursor shows while the mouse is used over a menu.
 #include "port_platform.hpp"
+#include "../../src/view.hpp"
 
 namespace
 {
@@ -12,7 +13,7 @@ bool sLeftDown;
 int sRight;
 float sWheel;
 bool sTurning;
-float sTurnX;
+float sTurnX, sTurnY;
 bool sCursorShown = true;
 } // namespace
 
@@ -22,7 +23,10 @@ void port_MouseEvent(const SDL_Event& e)
     {
         case SDL_EVENT_MOUSE_MOTION:
             if (sTurning && e.motion.which != SDL_TOUCH_MOUSEID)
+            {
                 sTurnX += e.motion.xrel;
+                sTurnY += e.motion.yrel;
+            }
             sX = e.motion.x;
             sY = e.motion.y;
             sMoved |= e.motion.xrel != 0 || e.motion.yrel != 0;
@@ -47,7 +51,7 @@ void port_MouseEvent(const SDL_Event& e)
             }
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
-            sTurnX = 0;
+            sTurnX = sTurnY = 0;
             sLeftDown = false;
             break;
         case SDL_EVENT_MOUSE_WHEEL:
@@ -111,8 +115,16 @@ bool port_MouseLeftDown()
 float port_TakeMouseTurn()
 {
     const float dx = sTurnX;
-    sTurnX = 0;
+    sTurnX = sTurnY = 0;
     return dx;
+}
+
+void port_TakeFlightMouse(float& dx, float& dy, float& wheel)
+{
+    dx = sTurnX;
+    dy = sTurnY;
+    wheel = sWheel;
+    sTurnX = sTurnY = sWheel = 0;
 }
 
 void port_MouseEndFrame()
@@ -131,12 +143,12 @@ void port_MouseEndFrame()
     // TWIN STICK aims with the mouse: kept in the window, the HUD's reticle in place of the cursor.
     static bool sGrabbed;
     const bool playing = port_GameRunning() && !port_MenuUsesMouse();
-    const bool turning = playing && !port_QuitMessageShown() && port_FootMouseTurn();
+    const bool turning = playing && !port_QuitMessageShown() && (PortView::FreeCamera() || port_FootMouseTurn());
     const bool grab = playing && (turning || port_TwinStickAims());
     SDL_Window* pWindow = port_MainSDLWindow();
     if (turning != sTurning)
     {
-        sTurnX = 0;
+        sTurnX = sTurnY = 0;
         sTurning = turning;
 #if !defined(__EMSCRIPTEN__)
         if (pWindow)

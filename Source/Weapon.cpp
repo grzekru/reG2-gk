@@ -1298,7 +1298,11 @@ void Weapon::ChainShockTargets(u8 chain_depth, Sprite* pSprite, Ang16 target_ang
                                     pHit->mCarBcPtr->mDeathCause = ped_death_cause::rocket_18;
                                     pHit->mCarBcPtr->mExploderTimer = 50;
                                     s16 damage = pHit->mCarBcPtr->AccumulateDamage(300, &kZeroPoint);
+#if defined(GTA2_PORT)
+                                    pHit->mCarBcPtr->TriggerCarAlarmFor(mpPed);
+#else
                                     pHit->mCarBcPtr->TriggerCarAlarm();
+#endif
                                     if (mpPed->PedTypeIs(ped_type::player_2) && damage > 0)
                                     {
                                         mpPed->mPlayer->mScores.AwardCarDamageScoreHit(pHit->mCarBcPtr, 1);

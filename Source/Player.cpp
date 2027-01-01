@@ -8,6 +8,7 @@
 #include "../port/src/saves.hpp"
 #include "../port/src/twin_stick.hpp"
 #include "../port/src/minimap.hpp"
+#include "../port/src/view.hpp"
 #include "../port/src/player_looks.hpp"
 #endif
 #include "car_shop_type.hpp"
@@ -1304,7 +1305,11 @@ void Player::CharacterControls()
     if (gGame_0x40 && this == gGame_0x40->mLocalPlayer && !bStartNetworkGame && !PortSaves::Replaying())
     {
         const bool toggle = (input & input_bit::KeyDown) && ((input >> input_bit::KeyShift) & input_bit::KeyMask) == DIK_F5;
-        input = PortMinimap::AutopilotControls(input, toggle);
+        if ((input & input_bit::KeyDown) && ((input >> input_bit::KeyShift) & input_bit::KeyMask) == DIK_F8)
+            PortView::SetFreeCamera(!PortView::FreeCamera());
+        if (PortView::FreeCamera())
+            input = 0;
+        input = PortMinimap::AutopilotControls(input, toggle && !PortView::FreeCamera());
     }
 #endif
 

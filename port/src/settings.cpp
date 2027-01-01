@@ -65,6 +65,8 @@ const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
                             kDayLength, kStartTime, kClock,
 #endif
 };
+const Id kTweaksSettings[] = {kSixWantedStars, kAlarmStar};
+const s32 kNumTweaksSettings = GTA2_COUNTOF_S(kTweaksSettings);
 const Id kCameraSettings[] = {kViewGroup, kCameraMode, kCameraTilt, kZoom, kCarZoom,
                               kOnFootGroup, kFootTurnSpeed, kMouseTurn};
 const s32 kNumCameraSettings = GTA2_COUNTOF_S(kCameraSettings);
@@ -110,7 +112,7 @@ const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", 
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
                                        L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"GUN EFFECTS", L"BLOOD EFFECTS", L"GPS MAP", L"GPS STREET", L"NO RESPECT REQUIRED", L"GPS DISTANCE", L"LOCATION NAMES", L"CAR NAMES", L"MISSION HINTS", L"DUBBING",
-                                       L"CAMERA MODE", L"TILT", L"TURN SPEED", L"MOUSE TURN", L"DEBUG"};
+                                       L"CAMERA MODE", L"TILT", L"TURN SPEED", L"MOUSE TURN", L"DEBUG", L"6 WANTED STARS", L"CAR ALARM +1 STAR"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN", L"ON FOOT"};
 
 struct Language
@@ -407,6 +409,15 @@ const Translation kTranslations[] = {
     {L"ANGLE FROM VERTICAL IN DEGREES. DEFAULT 32", NULL, "r2_353", {}},
     {L"TURN SPEED ON FOOT IN PERCENT. DEFAULT 100", NULL, "r2_354", {}},
     {L"MOVE THE MOUSE LEFT OR RIGHT TO TURN ON FOOT", NULL, "r2_355", {}},
+    {L"6 WANTED STARS", NULL, "r2_372", {}},
+    {L"ALLOW UP TO SIX WANTED STARS ON EVERY MAP", NULL, "r2_373", {}},
+    {L"TWEAKS", NULL, "r2_374", {}},
+    {L"CAR ALARM +1 STAR", NULL, "r2_375", {}},
+    {L"TRIGGER A CAR ALARM TO GAIN ONE WANTED STAR", NULL, "r2_376", {}},
+    {L"F8  WASD  Q/E  MOUSE  +/-  HOME", NULL, "r2_377", {}},
+    {L"VIDEO SAVED", NULL, "r2_378", {}},
+    {L"SAVING VIDEO", NULL, "r2_379", {}},
+    {L"RECORDING FAILED - CHECK FFMPEG AND DISK SPACE", NULL, "r2_380", {}},
     {L"DEBUG", NULL, "r2_356", {}},
     {L"PEDS", NULL, "r2_357", {}},
     {L"CARS", NULL, "r2_358", {}},
@@ -760,6 +771,10 @@ const char* ScreenName(Id id)
             return "port_blood_effects";
         case kNoJobRespect:
             return "port_no_job_respect";
+        case kSixWantedStars:
+            return "port_six_wanted_stars";
+        case kAlarmStar:
+            return "port_alarm_star";
         case kCarNames:
             return "port_car_names";
         case kMissionHints:
@@ -1572,6 +1587,16 @@ bool Autosave()
     return Screen(kAutosave) != 0;
 }
 
+bool SixWantedStars()
+{
+    return !IsNetworkGame() && !PortSaves::Replaying() && Screen(kSixWantedStars) != 0;
+}
+
+bool AlarmStar()
+{
+    return !IsNetworkGame() && !PortSaves::Replaying() && Screen(kAlarmStar) != 0;
+}
+
 bool NoJobRespect()
 {
     return !IsNetworkGame() && !PortSaves::Replaying() && Screen(kNoJobRespect) != 0;
@@ -1705,6 +1730,10 @@ const wchar_t* Help(Id id)
             return L"SPENT CASINGS, AND SMOKE FROM A GUN AFTER A LONG BURST";
         case kBloodEffects:
             return L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND";
+        case kAlarmStar:
+            return L"TRIGGER A CAR ALARM TO GAIN ONE WANTED STAR";
+        case kSixWantedStars:
+            return L"ALLOW UP TO SIX WANTED STARS ON EVERY MAP";
         case kNoJobRespect:
             return L"ACCEPT PHONE JOBS AT ANY GANG RESPECT LEVEL IN SINGLE PLAYER";
         case kCarNames:
@@ -2234,6 +2263,8 @@ void Change(Id id, s32 delta)
         case kGunEffects:
         case kBloodEffects:
         case kNoJobRespect:
+        case kSixWantedStars:
+        case kAlarmStar:
         case kLocationNames:
         case kCarNames:
         case kMissionHints:

@@ -6,6 +6,7 @@ struct ChaseView
 {
     float cx, cy, lens, backX, backY;
     float sine, cosine;
+    bool freeCamera = false;
 
     float Project(float& x, float& y) const
     {

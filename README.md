@@ -50,6 +50,10 @@ Every single-player mission features English voice acting generated with ElevenL
 
 ### Map and display
 
+- **F3** starts and stops an MP4 recording with game audio on desktop builds. Each rendered frame is recorded at the game’s render resolution with its actual timing (variable frame rate). Install FFmpeg with libx264 on your PATH. A red camera appears while recording. The game shows the file path after saving to the game folder’s `recordings/` directory. Leaving the game or resizing the window ends the recording.
+- **F8** toggles the free camera in single player. Fly with WASD or the arrow keys relative to the view. Use E/Q or the mouse wheel to change altitude and hold Shift for faster travel. Move the mouse or use J/L to turn and I/K to tilt from straight down to the horizon. Use +/− to zoom independently of altitude. Home resets rotation, tilt and zoom in place. The game keeps running. Ambient pedestrians and traffic spawn around the street you are looking at, within the usual population limits. Press F8 again to return to your player and the previous camera mode.
+- **Options → Tweaks → Car Alarm +1 Star** adds one wanted star when you trigger a car alarm, up to the current limit. Off by default.
+- **Options → Tweaks → 6 Wanted Stars** allows up to six wanted stars on every single-player map. It starts off, keeping each map’s original limit.
 - **Options → Display → Debug** shows your X, Y and Z coordinates and live counts of pedestrians, cars and their sum. Counts include off-screen objects and parked cars, excluding players, vehicle occupants and trains. Debug starts off.
 - **Waypoints** work with the mouse or keyboard. Press **M** to open the city map. Click a location or move the crosshair and press **Enter**. Select the same waypoint again to clear it. Without a waypoint, GPS follows the first active mission target.
 - **City map search** opens with **M → F**. Type a name such as `rocket launcher`, `tank` or `frenzy`. Press **Enter** to finish typing. Hover over a marker to see its name and level, then click to route to that exact location. Click again to clear the waypoint.

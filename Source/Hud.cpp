@@ -3588,7 +3588,10 @@ void Hud::DrawGui()
         PortRetry::Draw();
         PortTwinStick::DrawReticle();
 #endif
-        mUnderRoofArrowMarker.Draw();
+#if defined(GTA2_PORT)
+        if (!PortView::FreeCamera())
+#endif
+            mUnderRoofArrowMarker.Draw();
         mPlayerNames.DrawPlayerNames();
         mWantedLevel.DrawWantedLevel();
         mGangRespectBars.DrawGangRespectBars();
@@ -3612,6 +3615,9 @@ void Hud::DrawGui()
 #if defined(GTA2_PORT)
         // Port: the in-game pause menu that Escape or the pad's Start opens.
         PortPauseMenu::Draw();
+#if defined(GTA2_PORT_SDL)
+        PortMinimap::DrawRecordingNotice();
+#endif
 #endif
     }
 }

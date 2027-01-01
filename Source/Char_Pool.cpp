@@ -1,4 +1,7 @@
 #include "Char_Pool.hpp"
+#if defined(GTA2_PORT)
+#include "../port/src/view.hpp"
+#endif
 #include "ped_group_type.hpp"
 #include "ped_class.hpp"
 #include "ped_fire_mode.hpp"
@@ -614,6 +617,15 @@ void PedManager::Dummies()
     }
     if (gNumDummyChars < max_dummies)
     {
+#if defined(GTA2_PORT)
+        if (Camera* area = PortView::PopulationCamera())
+        {
+            sSpawnSideLocked = 0;
+            sSpawnCountLimit = 2;
+            SpawnDummies(area);
+            return;
+        }
+#endif
         for (Camera* pCam = gGame_0x40->IteratePlayerCamera(); pCam; pCam = gGame_0x40->IterateNextPlayerCamera())
         {
             sSpawnSideLocked = 0;

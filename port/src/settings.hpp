@@ -74,6 +74,8 @@ enum Id
     kFootTurnSpeed,
     kMouseTurn,
     kDebugCounts,
+    kSixWantedStars,
+    kAlarmStar,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -90,6 +92,8 @@ enum Id
 };
 
 // The settings of each options page, in their order, with their group titles.
+extern const Id kTweaksSettings[];
+extern const s32 kNumTweaksSettings;
 extern const Id kGameSettings[];
 extern const s32 kNumGameSettings;
 extern const Id kGraphicsSettings[];
@@ -156,6 +160,8 @@ f32 HudScale();
 bool Minimap();
 bool Gps();
 bool NoJobRespect();
+bool SixWantedStars();
+bool AlarmStar();
 bool StreetGps();
 bool GpsDistance();
 bool LocationNames();

@@ -68,6 +68,7 @@ class GLRenderer : public IRenderer
     // Draws RGBA rows, top first, into the default framebuffer instead of the frame: as large as fits
     // with their shape, the rest black. ReadPresented reads it back, top row first.
     void PresentImage(const u8* pRgba, s32 width, s32 height, s32 drawableW, s32 drawableH);
+    void DrawRecordingIcon(s32 width, s32 height);
     void ReadPresented(std::vector<u8>& out, s32 drawableW, s32 drawableH);
     // Call after the swap: waits for the previous frame, so at most one frame is queued ahead of the display.
     void ThrottleFrames();

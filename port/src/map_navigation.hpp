@@ -44,6 +44,10 @@ inline void LoadCityFlights(RoadMap& map, const char* script)
         map.AddFlight(137, 61, 5, 54, 43, 4, true);
         map.AddFlight(173, 184, 4, 192, 202, 5, true);
         map.AddFlight(173, 146, 4, 132, 121, 6, true);
+        // Tank platform. GT24640 from rest at (35.5, 166.5), heading
+        // 1340/1440. Coast after takeoff, park on the roof and walk north.
+        map.AddRun({{35, 166, 6}, {35, 167, 6}, {34, 168, 6}, {34, 169, 6},
+                    {33, 170, 6.25f}, {33, 171, 6.75f}, {29, 179, 5}}, true);
         // The eastern rooftop has a hump and a second launch. A ZCX5
         // lands near Y=85 from rest or Y=88 carrying speed from Y=56.
         for (int x : {246, 247})

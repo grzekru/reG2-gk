@@ -3,6 +3,7 @@
 // Port: TWIN STICK aims the roof gun (HandleUserInput).
 #include "../port/src/twin_stick.hpp"
 #include "../port/src/traffic_models.hpp"
+#include "../port/src/view.hpp"
 // Port: VIBRATION for the player's crashes (ApplyImpactDamage).
 #include "../port/src/rumble.hpp"
 // Port: BLOOD EFFECTS, washed off with the damage (RepairDamage).
@@ -2358,6 +2359,16 @@ void Car::SetDriver(Ped* pNewDriver)
     this->mDriver = pNewDriver;
 }
 
+#if defined(GTA2_PORT)
+void Car::TriggerCarAlarmFor(Ped* instigator)
+{
+    const bool active = mBfA4.bLightFlashing;
+    TriggerCarAlarm();
+    if (!active && mBfA4.bLightFlashing && instigator)
+        instigator->AddCarAlarmStar();
+}
+#endif
+
 MATCH_FUNC(0x43a9f0)
 void Car::TriggerCarAlarm()
 {
@@ -2889,6 +2900,10 @@ bool Car::IsOnScreenForAnyPlayer() const
 MATCH_FUNC(0x43b750)
 bool Car::IsVisibleToAnyPlayer() const
 {
+#if defined(GTA2_PORT)
+    if (PortView::InPopulationArea(mCarSprite, kFpFive_6778D0))
+        return true;
+#endif
     return gGame_0x40->IsSpriteInBoundsOrFollowedByAnyPlayer(mCarSprite, kFpFive_6778D0);
 }
 
@@ -5543,6 +5558,10 @@ void Car::ManageDespawning()
             }
         }
 
+#if defined(GTA2_PORT)
+        if (PortView::InPopulationArea(mCarSprite, kFpFive_6778D0))
+            bOnScreenForAnyPlayer = true;
+#endif
         if (bOnScreenForAnyPlayer)
         {
             mLastSeenTimer = 0;
@@ -5568,6 +5587,11 @@ void Car::ManageDespawning()
     if (((IsCopCar() || IsFireTruck() || IsSwatVan() || IsTank() || IsGunJeep() ||
           IsFbiCar()) &&
          mLastSeenTimer == 300) ||
+#if defined(GTA2_PORT)
+        // Release distant ambient traffic sooner after a fast flight across town.
+        (PortView::PopulationCamera() && mCarKind == car_kind::recycled_1 && mLastSeenTimer >= 25 &&
+         !PortView::InPopulationArea(mCarSprite, Fix16(14))) ||
+#endif
         mLastSeenTimer >= 130)
     {
         if (CanDespawn() && !IsMarkedForDespawn() && mDespawnStatus != car_despawn_status::despawning_5)
@@ -7253,6 +7277,17 @@ void TrafficSpawner::GenerateTraffic()
 {
     if (!bSkip_recycling)
     {
+#if defined(GTA2_PORT)
+        if (Camera* area = PortView::PopulationCamera())
+        {
+            mCam = area;
+            mPlayer = gGame_0x40->mLocalPlayer;
+            mZone = gMap_0x370->GetZoneInfoAt(area->mCurPos.mX.ToInt(), area->mCurPos.mY.ToInt());
+            MakeTrafficForCurrCamera();
+            mCam = NULL;
+            return;
+        }
+#endif
         mCam = gGame_0x40->IteratePlayerCamera();
         mPlayer = gGame_0x40->IterateFirstPlayer();
         if (mPlayer)
@@ -7568,7 +7603,12 @@ bool TrafficSpawner::SpawnTrafficCar(s32 spawn_type, s32 arrow_direction, s32 bl
 
                         if (traffic_category == k_traffic_gang)
                         {
-                            pGang = mPlayer->get_gang_curr_location();
+#if defined(GTA2_PORT)
+                            if (PortView::PopulationCamera())
+                                pGang = gMap_0x370->GetGangAtCoords(nav_x, nav_y);
+                            else
+#endif
+                                pGang = mPlayer->get_gang_curr_location();
                             if (!pGang || !pGang->HasKillRespectChange())
                             {
                                 return false;

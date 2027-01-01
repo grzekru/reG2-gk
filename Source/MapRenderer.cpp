@@ -3662,7 +3662,8 @@ void MapRenderer::Draw()
             s32 max_y = (gViewCamera->mCurPos.mY + half_y).ToInt();
 
 #if defined(GTA2_PORT)
-            if (PortView::Chasing())
+            const bool flying = PortView::FreeCamera();
+            if (flying || PortView::Chasing())
                 PortView::LayerBounds(z_distance.ToFloat(), min_x, min_y, max_x, max_y);
 #endif
             s32 y_semi_distance = (max_y - min_y + 1) / 2;
@@ -3742,7 +3743,8 @@ void MapRenderer::Draw()
                     {
                         const s32 x = xs[i & 1];
                         const s32 y = ys[i >> 1];
-                        if (x >= min_x && x <= max_x && y >= min_y && y <= max_y)
+                        if (x >= min_x && x <= max_x && y >= min_y && y <= max_y &&
+                            (!flying || PortView::FlightBlockVisible(x, y, z_distance.ToFloat())))
                         {
                             AddToDrawListByVal(this, x, y);
                         }
@@ -3763,6 +3765,10 @@ void MapRenderer::Draw()
 #endif
 
             // Now draw tiles in reverse order
+#if defined(GTA2_PORT)
+            if (!mCurrDrawLayerSize)
+                continue;
+#endif
             s32 j = mCurrDrawLayerSize - 1;
             DrawListBlock* pIter = &mDrawList[mCurrDrawLayerSize - 1];
             while (j >= 0)

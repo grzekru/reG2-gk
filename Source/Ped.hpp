@@ -372,6 +372,9 @@ class Ped
     EXPORT void NotifyWeaponHit(Fix16 xpos, Fix16 ypos, s32 model);
     EXPORT void HandleWeaponFireEnd(s32 model);
     EXPORT void AimRoofGun();
+#if defined(GTA2_PORT)
+    void AddCarAlarmStar();
+#endif
     EXPORT void add_wanted_points(s16 wanted_amount);
     EXPORT bool IsNearestSpriteACar() const;
     EXPORT void StartPedWalking(Fix16 xpos, Fix16 ypos, Fix16 zpos);
